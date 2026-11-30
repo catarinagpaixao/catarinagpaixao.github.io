@@ -786,13 +786,12 @@
       </label>`;
 
     const preview = () => `
+      <div class="v-pv__bar"><span>${esc(site.bar)}</span><span class="v-pv__links">Percurso · Como funciona · Perguntas</span><i>Reservar →</i></div>
       <div class="v-pv__hero">
-        <span class="v-pv__nav">Percursos · Sobre nós · FAQ <i>Reservar</i></span>
         <b class="v-pv__title">${site.title.split('|').map(esc).join('<br>')}</b>
         <span class="v-pv__tag">${esc(site.tag)}</span>
         <span class="v-pv__phrase">${esc(site.phrase)}</span>
-      </div>
-      <div class="v-pv__bar">${esc(site.bar)}</div>`;
+      </div>`;
 
     const saveStatus = () => state.dirty
       ? '<span class="t-save is-dirty">Alterações por guardar</span>'
@@ -871,8 +870,8 @@
               <h2 class="ap-h2">Textos</h2>
               ${field('title', 'Título grande', 'Use | para mudar de linha.')}
               ${field('tag', 'Etiqueta laranja', 'Ex.: de Moto 4')}
-              ${field('phrase', 'Frase do topo', 'Aparece na caixa escura, em baixo à direita.', true)}
-              ${field('bar', 'Barra preta (à esquerda)', 'Ex.: coordenadas ou o nome do sítio.')}
+              ${field('phrase', 'Frase do topo', 'Aparece por baixo do título.', true)}
+              ${field('bar', 'Barra preta (em cima, à esquerda)', 'Ex.: coordenadas ou o nome do sítio.')}
               <div class="t-form__actions">
                 <span data-region="sitestatus">${saveStatus()}</span>
                 <button type="button" class="ap-btn" data-act="saveSite">Guardar textos</button>

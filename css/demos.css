@@ -356,15 +356,16 @@ html.demo-open { overflow: hidden; }
 
 .v-pv { border-radius: 10px; overflow: hidden; border: 1px solid var(--ap-line-strong); box-shadow: 0 10px 30px rgba(60, 40, 20, .12); }
 .v-pv__hero {
-  position: relative; min-height: 250px; padding: 14px 18px 18px; display: flex; flex-direction: column; color: #fff;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .15), rgba(0, 0, 0, .35)), linear-gradient(180deg, #7FB3D9 0%, #BFD9EA 45%, #C98A4B 46%, #A4602C 100%);
+  position: relative; min-height: 240px; padding: 22px 18px 24px; display: flex; flex-direction: column; color: #FBF5EA;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .1), rgba(0, 0, 0, .3)), linear-gradient(180deg, #5B7FA8 0%, #8FA9C4 52%, #2F5E86 53%, #3A6B91 64%, #8A6A3E 65%, #5E4527 100%);
 }
-.v-pv__nav { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; font-size: 10px; }
-.v-pv__nav i { margin-left: auto; padding: 3px 8px; border-radius: 999px; background: #F7941D; color: #1A1A1A; font-style: normal; font-weight: 700; }
-.v-pv__title { font-size: 36px; font-weight: 800; line-height: .95; letter-spacing: -.02em; text-transform: uppercase; word-break: break-word; }
-.v-pv__tag { align-self: flex-start; margin-top: 8px; padding: 3px 10px; background: #F7941D; color: #1A1A1A; font-size: 13px; font-weight: 700; }
-.v-pv__phrase { align-self: flex-end; max-width: 62%; margin-top: 18px; padding: 10px 12px; background: rgba(20, 16, 12, .82); font-size: 12px; line-height: 1.4; }
-.v-pv__bar { padding: 8px 14px; background: #111; color: #fff; font-size: 11px; letter-spacing: .08em; }
+.v-pv__bar { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: #15120F; color: #fff; font-size: 10px; }
+.v-pv__bar > span:first-child { color: #B9B3AA; letter-spacing: .06em; }
+.v-pv__links { margin: 0 auto; }
+.v-pv__bar i { padding: 4px 8px; border-radius: 4px; background: #EE9A3E; color: #15120F; font-style: normal; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.v-pv__title { font-size: 46px; font-weight: 900; line-height: .9; letter-spacing: -.03em; text-transform: uppercase; word-break: break-word; font-stretch: condensed; }
+.v-pv__tag { align-self: flex-start; margin: -10px 0 0 120px; padding: 4px 10px; background: #EE9A3E; color: #15120F; outline: 1px dashed rgba(21, 18, 15, .55); outline-offset: -4px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; transform: rotate(-5deg); box-shadow: 0 4px 10px rgba(0, 0, 0, .3); }
+.v-pv__phrase { max-width: 80%; margin-top: 16px; font-size: 13px; line-height: 1.4; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
 .v-photo { align-self: flex-start; }
 
 @media (max-width: 1080px) {
