@@ -642,219 +642,299 @@
     };
   }
 
-  function makeContas() {
-    const CAT = {
-      'Casa': '#94512F', 'Restauração': '#E06B3F', 'Supermercado': '#5E8C61', 'Compras': '#E5A93A',
-      'Transportes': '#3D6FD1', 'Subscrições': '#7E5AA8', 'Lazer': '#3FA3A0', 'Outros': '#A3A6A1', 'Rendimentos': '#3E6E50'
+  function makeVicentina() {
+    const CAP = 8;
+    const SLOTS = ['10h', '14h'];
+    const ST = {
+      confirmada: { label: 'Confirmada', cls: 'confirmed', dot: '#2E7D4F' },
+      por_tratar: { label: 'Por tratar', cls: 'pending', dot: '#F7941D' },
+      espera: { label: 'À espera do cliente', cls: 'wait', dot: '#3D6FD1' }
     };
-    const ORIG = { conta: 'Conta à ordem', cartao: 'Cartão refeição' };
-    const eur = (n) => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-    const months = [2, 1, 0].map((k) => new Date(today.getFullYear(), today.getMonth() - k, 1));
-    const monthLabel = (d, o = { month: 'long', year: 'numeric' }) => d.toLocaleDateString('pt-PT', o);
+    const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+    const MO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const fmt = (d) => `${WD[d.getDay()]}, ${d.getDate()} ${MO[d.getMonth()]}`;
 
-    const TEMPLATE = [
-      ['TRF RECEBIDA', 'Rendimentos', 'conta', 500, 25],
-      ['CARREGAMENTO CARTAO REFEICAO', 'Rendimentos', 'cartao', 60, 1],
-      ['RENDA CASA', 'Casa', 'conta', -450, 1],
-      ['DD ELETRICIDADE', 'Casa', 'conta', -38.4, 6, [1.2, 1, .9]],
-      ['DD AGUA MUNICIPAL', 'Casa', 'conta', -21.9, 9],
-      ['INTERNET FIBRA', 'Subscrições', 'conta', -34.99, 3],
-      ['SUBSCRICAO STREAMING', 'Subscrições', 'conta', -11.99, 12],
-      ['GINASIO', 'Lazer', 'conta', -29.9, 2],
-      ['COMPRA SUPERMERCADO CENTRAL', 'Supermercado', 'conta', -62.3, 5, [1, 1.1, .9]],
-      ['COMPRA MERCADO DO BAIRRO', 'Supermercado', 'cartao', -18.75, 11],
-      ['COMPRA SUPERMERCADO CENTRAL', 'Supermercado', 'conta', -44.1, 19, [.9, 1.2, 1]],
-      ['PADARIA DA ESQUINA', 'Restauração', 'cartao', -6.8, 8],
-      ['ALMOCO CANTINA', 'Restauração', 'cartao', -7.5, 7],
-      ['ALMOCO CANTINA', 'Restauração', 'cartao', -7.5, 15, [1, 1, 1.4]],
-      ['COMPRA SNACK BAR', 'Restauração', 'cartao', -8.4, 21],
-      ['COMPRA MINIMERCADO', 'Supermercado', 'cartao', -23.6, 27, [1, .8, 1.2]],
-      ['COMPRA CAFE DO LARGO', 'Restauração', 'cartao', -12.5, 14, [.6, 1, 1.8]],
-      ['COMPRA RESTAURANTE MARE', 'Restauração', 'conta', -31.4, 20, [.5, 1, 2.1]],
-      ['COMPRA COMBUSTIVEL', 'Transportes', 'conta', -50, 10, [1, 1.2, .8]],
-      ['PASSE MENSAL', 'Transportes', 'conta', -40, 1],
-      ['COMPRA LIVRARIA', 'Compras', 'conta', -24.5, 16, [.4, 1, 1.5]],
-      ['COMPRA LOJA DESPORTO', 'Compras', 'conta', -59.99, 22, [0, 1, 1.3]],
-      ['COMPRA FARMACIA', 'Outros', 'conta', -14.2, 17, [1, .5, 1.6]],
-      ['CINEMA', 'Lazer', 'conta', -13, 26, [1, 2, 1]]
+    const bookings = [
+      ['Hugo Ferreira', -2, '10h', 2, 'Costa', 'confirmada'],
+      ['Ana Ribeiro', 0, '10h', 2, 'Costa', 'confirmada'],
+      ['Mark Evans', 0, '14h', 4, 'Serra e praias', 'confirmada'],
+      ['Joana Pires', 1, '10h', 3, 'Costa', 'por_tratar'],
+      ['Lena Schmidt', 2, '14h', 2, 'Pôr do sol', 'espera'],
+      ['Rui Costa', 3, '10h', 6, 'Serra e praias', 'confirmada'],
+      ['Claire Martin', 5, '14h', 2, 'Costa', 'por_tratar'],
+      ['Tomás Silva', 9, '10h', 4, 'Pôr do sol', 'confirmada']
+    ].map(([name, off, slot, people, route, status], i) => ({
+      id: i + 1, code: 'VQ-' + (2410 + i), name, date: addDays(today, off), slot, people, route, status
+    }));
+
+    const messages = [
+      { from: 'Sofia M.', text: 'Olá! Dá para ir com uma criança de 10 anos?' },
+      { from: 'Daniel K.', text: 'Is there a tour on Sunday morning?' }
     ];
 
-    const EXP_SCALE = 0.42;
-    let nextId = 1;
-    const txs = [];
-    months.forEach((m, mi) => {
-      TEMPLATE.forEach(([desc, cat, orig, val, day, f]) => {
-        const amount = Math.round(val * (f ? f[mi] : 1) * (val < 0 ? EXP_SCALE : 1) * 100) / 100;
-        if (!amount) return;
-        txs.push({ id: nextId++, m: mi, date: new Date(m.getFullYear(), m.getMonth(), day), desc, cat, orig, amount, manual: false });
-      });
-    });
+    const site = {
+      title: 'Vicentina|Tours',
+      tag: 'de Moto 4',
+      phrase: 'Passeios guiados de Moto 4 entre a Carrapateira, Vila do Bispo e Sagres.',
+      bar: 'N 37°04′ · W 8°54′'
+    };
+    let saved = { ...site };
+    const state = { panel: 'confirmada', filter: 'proximas', q: '', month: 0, dirty: false };
 
-    const state = { period: 2, q: '', cat: '', orig: '' };
-    const inMonth = (mi) => txs.filter((t) => t.m === mi);
-    const expenses = (mi, orig) => -inMonth(mi).filter((t) => t.amount < 0 && (!orig || t.orig === orig)).reduce((s, t) => s + t.amount, 0);
-    const income = (mi) => inMonth(mi).filter((t) => t.amount > 0 && t.orig === 'conta').reduce((s, t) => s + t.amount, 0);
-    const byCat = (mi) => {
-      const o = {};
-      inMonth(mi).filter((t) => t.amount < 0).forEach((t) => { o[t.cat] = (o[t.cat] || 0) - t.amount; });
-      return o;
+    const upcoming = (b) => b.date >= today;
+    const count = (status) => bookings.filter((b) => b.status === status && (status !== 'confirmada' || upcoming(b))).length;
+    const badge = (s) => `<span class="ap-badge ap-badge--${ST[s].cls}">${ST[s].label}</span>`;
+    const used = (date, slot) => bookings.filter((b) => sameDay(b.date, date) && b.slot === slot).reduce((n, b) => n + b.people, 0);
+    const people = (list) => list.reduce((n, b) => n + b.people, 0);
+
+    const FILTERS = {
+      proximas: ['Próximas', (b) => upcoming(b) || b.status === 'por_tratar'],
+      por_tratar: ['Por tratar', (b) => b.status === 'por_tratar'],
+      hoje: ['Hoje', (b) => sameDay(b.date, today)],
+      dias7: ['7 dias', (b) => upcoming(b) && b.date < addDays(today, 7)]
     };
 
-    const periodSelect = () => `
-      <label class="c-period"><span>Período</span>
-        <select class="ap-input" data-input="period" aria-label="Período">
-          ${months.map((m, i) => `<option value="${i}"${state.period === i ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}
-        </select>
-      </label>`;
+    const confirmBtn = (b) => b.status === 'por_tratar'
+      ? `<button type="button" class="ap-btn v-mini" data-act="confirm" data-id="${b.id}">Confirmar</button>` : '';
 
-    function txRows() {
+    function rows() {
       const q = state.q.trim().toLowerCase();
-      const rows = inMonth(state.period)
-        .filter((t) => (!state.cat || t.cat === state.cat) && (!state.orig || t.orig === state.orig) && (!q || t.desc.toLowerCase().includes(q)))
-        .sort((a, b) => b.date - a.date);
-      if (!rows.length) return '<tr><td colspan="5" class="ap-empty">Nenhum movimento encontrado.</td></tr>';
-      return rows.map((t) => `
+      const list = bookings
+        .filter(FILTERS[state.filter][1])
+        .filter((b) => !q || b.name.toLowerCase().includes(q) || b.code.toLowerCase().includes(q))
+        .sort((a, b) => a.date - b.date || a.slot.localeCompare(b.slot));
+      if (!list.length) return '<tr><td colspan="7" class="ap-empty">Nenhuma reserva encontrada.</td></tr>';
+      return list.map((b) => `
         <tr>
-          <td>${t.date.toLocaleDateString('pt-PT')}</td>
-          <td>${esc(t.desc)}</td>
-          <td><span class="c-orig c-orig--${t.orig}">${ORIG[t.orig]}</span></td>
-          <td><select class="ap-input c-cat" data-input="setcat" data-id="${t.id}" aria-label="Categoria de ${esc(t.desc)}">
-            ${Object.keys(CAT).map((c) => `<option${c === t.cat ? ' selected' : ''}>${c}</option>`).join('')}
-          </select>${t.manual ? '<span class="c-manual">manual</span>' : ''}</td>
-          <td class="c-amount${t.amount > 0 ? ' is-pos' : ''}">${t.amount > 0 ? '+' : ''}${eur(t.amount)}</td>
+          <td class="ap-muted">${b.code}</td>
+          <td><b>${esc(b.name)}</b></td>
+          <td>${fmt(b.date)} · ${b.slot}</td>
+          <td>${b.people}</td>
+          <td>${esc(b.route)}</td>
+          <td>${badge(b.status)}</td>
+          <td>${confirmBtn(b)}</td>
         </tr>`).join('');
     }
 
+    function calendar() {
+      const first = new Date(today.getFullYear(), today.getMonth() + state.month, 1);
+      const label = first.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+      const pad = (first.getDay() + 6) % 7;
+      const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      let cells = '<div class="v-cal__cell is-pad"></div>'.repeat(pad);
+      for (let n = 1; n <= days; n++) {
+        const date = new Date(first.getFullYear(), first.getMonth(), n);
+        const past = date < today;
+        const slots = SLOTS.map((s) => {
+          const free = CAP - used(date, s);
+          return `<span class="v-slot${free < CAP ? ' is-busy' : ''}${free <= 0 ? ' is-full' : ''}"><b>${s}</b><span>${free <= 0 ? 'Esgotado' : free + ' livres'}</span></span>`;
+        }).join('');
+        cells += `<div class="v-cal__cell${past ? ' is-past' : ''}${sameDay(date, today) ? ' is-today' : ''}"><span class="v-cal__n">${n}</span>${slots}</div>`;
+      }
+      return `
+        <div class="ap-card v-cal-card">
+          <div class="v-cal__head">
+            <h2 class="ap-h2">${label[0].toUpperCase() + label.slice(1)}</h2>
+            <div>
+              <button type="button" class="ap-btn ap-btn--ghost" data-act="month" data-v="-1">← Anterior</button>
+              <button type="button" class="ap-btn ap-btn--ghost" data-act="month" data-v="0">Este mês</button>
+              <button type="button" class="ap-btn ap-btn--ghost" data-act="month" data-v="1">Seguinte →</button>
+            </div>
+          </div>
+          <div class="v-cal">
+            ${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((d) => `<span class="v-cal__wd">${d}</span>`).join('')}
+            ${cells}
+          </div>
+        </div>`;
+    }
+
+    function panelList() {
+      if (state.panel === 'msgs') {
+        return `<ul class="ap-list">${messages.map((m) => `<li><span><b>${esc(m.from)}</b> · ${esc(m.text)}</span><button type="button" class="ap-btn ap-btn--ghost v-mini" data-locked>Responder</button></li>`).join('')}</ul>`;
+      }
+      const list = bookings.filter((b) => b.status === state.panel && (state.panel !== 'confirmada' || upcoming(b))).sort((a, b) => a.date - b.date);
+      if (!list.length) return '<p class="ap-muted">Nada por aqui.</p>';
+      return `<ul class="ap-list">${list.map((b) => `
+        <li><span><b>${esc(b.name)}</b> <span class="ap-muted">· ${b.people} pessoa(s) · ${esc(b.route)}</span></span>
+        <span class="v-li-end">${fmt(b.date)} · ${b.slot} ${confirmBtn(b)}</span></li>`).join('')}</ul>`;
+    }
+
+    const PANELS = {
+      confirmada: ['Confirmadas (próximas)', 'Reservas confirmadas de hoje em diante.'],
+      por_tratar: ['Por tratar', 'Pedidos novos que esperam uma decisão.'],
+      espera: ['À espera do cliente', 'Falta o cliente responder ou pagar o sinal.'],
+      msgs: ['Mensagens novas', 'Perguntas enviadas pelo site.']
+    };
+
+    const SECTIONS = [
+      ['Topo', 'Foto grande, título, frase e anotações de mapa.', 'topo'],
+      ['Percursos e preços', 'Percursos, paragens, fotos, mapa e preços.'],
+      ['Sobre nós', 'Texto sobre a empresa, foto e vídeos.'],
+      ['Como funciona', 'Os 3 passos para reservar.'],
+      ['Licenças e seguros', 'Licenças, número RNAAT e seguros.'],
+      ['Perguntas frequentes', 'Perguntas e respostas, caixa de contacto.'],
+      ['Caixa de reserva', 'Notas da caixa de reserva, horários e lugares.'],
+      ['Rodapé', 'Contactos, frase do rodapé e faixa de fotos.']
+    ];
+
+    const field = (k, label, hint, long) => `
+      <label class="t-field"><span class="v-label">${label}</span>
+        ${long
+          ? `<textarea class="ap-input" rows="3" data-input="site" data-k="${k}">${esc(site[k])}</textarea>`
+          : `<input class="ap-input" type="text" value="${esc(site[k])}" data-input="site" data-k="${k}">`}
+        <small>${hint}</small>
+      </label>`;
+
+    const preview = () => `
+      <div class="v-pv__hero">
+        <span class="v-pv__nav">Percursos · Sobre nós · FAQ <i>Reservar</i></span>
+        <b class="v-pv__title">${site.title.split('|').map(esc).join('<br>')}</b>
+        <span class="v-pv__tag">${esc(site.tag)}</span>
+        <span class="v-pv__phrase">${esc(site.phrase)}</span>
+      </div>
+      <div class="v-pv__bar">${esc(site.bar)}</div>`;
+
+    const saveStatus = () => state.dirty
+      ? '<span class="t-save is-dirty">Alterações por guardar</span>'
+      : '<span class="t-save">Tudo guardado</span>';
+
     const screens = {
-      resumo() {
-        const p = state.period;
-        const exp = expenses(p), inc = income(p), meal = expenses(p, 'cartao');
-        const prev = p > 0 ? expenses(p - 1) : null;
-        const diff = prev ? Math.round((exp / prev - 1) * 100) : null;
-        const saldo = inc - expenses(p, 'conta');
-
-        const max = 600;
-        const bars = months.map((m, i) => {
-          const conta = expenses(i, 'conta'), cart = expenses(i, 'cartao');
-          return `
-            <button type="button" class="c-bar${i === p ? ' is-on' : ''}" data-act="period" data-v="${i}" aria-label="Ver ${monthLabel(m)}">
-              <span class="c-bar__stack">
-                <i class="c-bar__inc" style="bottom:${income(i) / max * 100}%"></i>
-                <i style="height:${cart / max * 100}%;background:#D9913F"></i>
-                <i style="height:${conta / max * 100}%;background:#3E6E50"></i>
-              </span>
-              <span class="c-bar__label">${monthLabel(m, { month: 'short', year: '2-digit' })}</span>
-            </button>`;
-        }).join('');
-
-        const cats = byCat(p);
-        const prevAvg = (c) => { const ps = [0, 1, 2].filter((i) => i < p); return ps.length ? ps.reduce((s, i) => s + (byCat(i)[c] || 0), 0) / ps.length : null; };
-        const catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => {
-          const avg = prevAvg(c);
-          let delta = '';
-          if (avg) {
-            const d = Math.round((v / avg - 1) * 100);
-            if (Math.abs(d) >= 15) delta = d > 0 ? `<span class="c-up">▲ ${d}% vs média</span>` : `<span class="c-down">▼ ${-d}% vs média</span>`;
-          } else if (avg === 0) delta = '<span class="ap-muted">novo este mês</span>';
-          return `
-            <li class="c-catrow">
-              <div><span>${c}</span><b>${eur(v)}</b></div>
-              <span class="c-track"><i style="width:${v / exp * 100}%;background:${CAT[c]}"></i></span>
-              <small>${(v / exp * 100).toFixed(1)}% ${delta}</small>
-            </li>`;
-        }).join('');
-
-        const top = inMonth(p).filter((t) => t.amount < 0).sort((a, b) => a.amount - b.amount).slice(0, 5);
-
+      painel() {
+        const todayList = bookings.filter((b) => sameDay(b.date, today) && b.status === 'confirmada');
+        const week = bookings.filter((b) => b.status === 'confirmada' && upcoming(b) && b.date < addDays(today, 7));
+        const cards = [['confirmada', count('confirmada')], ['por_tratar', count('por_tratar')], ['espera', count('espera')], ['msgs', messages.length]];
+        const [title, sub] = PANELS[state.panel];
+        const color = state.panel === 'msgs' ? '#8C8279' : ST[state.panel].dot;
         return `
-          <div class="c-head">
-            <div><h1 class="ap-h1">Livro de Contas</h1><p class="ap-sub">Conta à ordem e cartão refeição. Dados cifrados, guardados só neste dispositivo.</p></div>
-            ${periodSelect()}
+          <h1 class="ap-h1">Olá, Admin</h1>
+          <p class="ap-sub">${fmt(today)} · Hoje: <b>${people(todayList)}</b> pessoa(s) confirmada(s) · Próximos 7 dias: <b>${people(week)}</b></p>
+          <div class="ap-grid ap-grid--4">
+            ${cards.map(([k, n]) => `
+              <button type="button" class="ap-card v-stat${state.panel === k ? ' is-on' : ''}" data-act="panel" data-v="${k}">
+                <b class="v-stat__n${n ? ' has' : ''}">${n}</b>
+                <span><span class="ap-dot v-round" style="--c:${n ? (k === 'msgs' ? '#8C8279' : ST[k].dot) : '#D6D2CB'}"></span>${PANELS[k][0]}</span>
+              </button>`).join('')}
           </div>
-          <div class="ap-card c-kpis">
-            <div><span class="ap-k">Despesas</span><b class="ap-v">${eur(exp)}</b><span class="ap-k">${diff === null ? 'primeiro mês' : `<span class="${diff > 0 ? 'c-up' : 'c-down'}">${diff > 0 ? '+' : ''}${diff}%</span> vs mês anterior`}</span></div>
-            <div><span class="ap-k">Receitas</span><b class="ap-v">${eur(inc)}</b><span class="ap-k">sem transferências</span></div>
-            <div><span class="ap-k">Saldo do período</span><b class="ap-v c-pos">${eur(saldo)}</b><span class="ap-k">poupança de ${Math.round(saldo / inc * 100)}%</span></div>
-            <div><span class="ap-k">Cartão refeição gasto</span><b class="ap-v">${eur(meal)}</b><span class="ap-k">carregado ${eur(inMonth(p).filter((t) => t.orig === 'cartao' && t.amount > 0).reduce((s, t) => s + t.amount, 0))}</span></div>
+          <div class="ap-card v-panel">
+            <h2 class="ap-h2 v-panel__h" style="--c:${color}"><span class="ap-dot v-round"></span>${title}</h2>
+            <p class="ap-muted">${sub}</p>
+            ${panelList()}
           </div>
-          <div class="ap-grid ap-grid--wide">
-            <div class="ap-card">
-              <h2 class="ap-h2">Despesas por mês</h2>
-              <div class="c-chart">${bars}</div>
-              <div class="ap-legend"><span><span class="ap-dot" style="--c:#3E6E50"></span>Conta</span><span><span class="ap-dot" style="--c:#D9913F"></span>Refeição</span><span><span class="c-legend-line"></span>Receitas</span></div>
-              <h2 class="ap-h2 c-top-title">Top 5 despesas · ${monthLabel(months[p])}</h2>
-              <ul class="ap-list">${top.map((t) => `<li><span>${esc(t.desc)}<br><small class="ap-muted"><span class="ap-dot" style="--c:${CAT[t.cat]}"></span>${t.cat}</small></span><span>${eur(t.amount)}</span></li>`).join('')}</ul>
-            </div>
-            <div class="ap-card">
-              <h2 class="ap-h2">Por categoria</h2>
-              <ul class="c-cats">${catRows}</ul>
-              <button type="button" class="ap-btn ap-btn--ghost" data-screen="movimentos">Ver movimentos →</button>
-            </div>
-          </div>`;
+          ${calendar()}`;
       },
 
-      movimentos() {
-        const list = inMonth(state.period);
-        const total = list.reduce((s, t) => s + t.amount, 0);
+      reservas() {
+        const chips = Object.entries(FILTERS).map(([k, [l]]) =>
+          `<button type="button" class="ap-chip${state.filter === k ? ' is-on' : ''}" data-act="filter" data-v="${k}">${l}</button>`).join('');
         return `
-          <div class="c-head">
-            <div><h1 class="ap-h1">Movimentos</h1><p class="ap-sub">${list.length} movimentos · saldo ${eur(total)} · muda a categoria e o resumo atualiza</p></div>
-            ${periodSelect()}
+          <div class="v-head">
+            <h1 class="ap-h1">Reservas</h1>
+            <div><button type="button" class="ap-btn" data-locked>+ Nova reserva</button><button type="button" class="ap-btn ap-btn--ghost" data-locked>Exportar CSV</button></div>
           </div>
           <div class="ap-toolbar">
-            <input class="ap-input" type="search" placeholder="Procurar descrição…" value="${esc(state.q)}" data-input="q" aria-label="Procurar movimentos">
-            <select class="ap-input" data-input="cat" aria-label="Filtrar por categoria">
-              <option value="">Todas as categorias</option>
-              ${Object.keys(CAT).map((c) => `<option${state.cat === c ? ' selected' : ''}>${c}</option>`).join('')}
-            </select>
-            <select class="ap-input" data-input="orig" aria-label="Filtrar por origem">
-              <option value="">Todas as origens</option>
-              ${Object.entries(ORIG).map(([k, v]) => `<option value="${k}"${state.orig === k ? ' selected' : ''}>${v}</option>`).join('')}
-            </select>
-            <button type="button" class="ap-btn" data-locked>Adicionar movimento</button>
+            <div class="ap-chips">${chips}</div>
+            <input class="ap-input" type="search" placeholder="Nome ou código" value="${esc(state.q)}" data-input="q" aria-label="Procurar reservas">
           </div>
           <div class="ap-card ap-card--flush"><div class="ap-scroll">
             <table class="ap-table">
-              <thead><tr><th>Data</th><th>Descrição</th><th>Origem</th><th>Categoria</th><th>Montante</th></tr></thead>
-              <tbody data-region="rows">${txRows()}</tbody>
+              <thead><tr><th>Código</th><th>Nome</th><th>Data</th><th>Pessoas</th><th>Percurso</th><th>Estado</th><th></th></tr></thead>
+              <tbody data-region="rows">${rows()}</tbody>
             </table>
           </div></div>`;
+      },
+
+      website() {
+        return `
+          <h1 class="ap-h1">Editar Website</h1>
+          <p class="ap-sub">Escolha a parte do site que quer mudar. Estão pela ordem em que aparecem na página.</p>
+          <div class="v-sections">
+            ${SECTIONS.map(([name, desc, screen], i) => `
+              <button type="button" class="ap-card v-section${screen ? ' is-try' : ''}" ${screen ? `data-screen="${screen}"` : 'data-locked'}>
+                <span class="v-num">${i + 1}</span>
+                <span><b>${name}</b><span class="ap-k">${desc}</span></span>
+                <span class="v-arrow">→</span>
+              </button>`).join('')}
+          </div>
+          <button type="button" class="ap-card v-general" data-locked>
+            <span><b>Definições gerais</b><span class="ap-k">Contactos internos, mensagens aos clientes, sinal e textos legais.</span></span>
+            <span class="v-open">Abrir →</span>
+          </button>`;
+      },
+
+      topo() {
+        return `
+          <button type="button" class="v-back" data-screen="website">← Editar Website</button>
+          <h1 class="ap-h1 v-title"><span class="v-num">1</span>Topo</h1>
+          <p class="ap-sub">A primeira coisa que se vê ao abrir o site.</p>
+          <div class="t-editor">
+            <div class="ap-card t-form">
+              <h2 class="ap-h2">Textos</h2>
+              ${field('title', 'Título grande', 'Use | para mudar de linha.')}
+              ${field('tag', 'Etiqueta laranja', 'Ex.: de Moto 4')}
+              ${field('phrase', 'Frase do topo', 'Aparece na caixa escura, em baixo à direita.', true)}
+              ${field('bar', 'Barra preta (à esquerda)', 'Ex.: coordenadas ou o nome do sítio.')}
+              <div class="t-form__actions">
+                <span data-region="sitestatus">${saveStatus()}</span>
+                <button type="button" class="ap-btn" data-act="saveSite">Guardar textos</button>
+              </div>
+            </div>
+            <div class="t-pv-wrap">
+              <span class="ap-k">Pré-visualização</span>
+              <div class="v-pv" data-region="preview">${preview()}</div>
+              <button type="button" class="ap-btn ap-btn--ghost v-photo" data-locked>Mudar foto, filtro e anotações →</button>
+            </div>
+          </div>`;
       }
     };
 
     return {
-      title: 'Livro de Contas · Projeto pessoal',
-      start: 'resumo',
+      title: 'Vicentina Quad Tours · Plataforma de gestão',
+      start: 'painel',
+      brand: '<span class="v-logo">VQ</span><b>Painel de Gerência</b>',
+      topbar: '<div class="v-top"><button type="button" data-locked>Admin</button><button type="button" data-locked>Ver site ↗</button><button type="button" data-locked>Sair</button></div>',
       nav: [
-        { label: 'Resumo', screen: 'resumo' },
-        { label: 'Movimentos', screen: 'movimentos' },
-        { label: 'Importações' },
-        { label: 'Categorias' },
-        { label: 'Regras de categorização' },
-        { label: 'Cópia de segurança' },
-        { label: 'Segurança' }
+        { group: 'Gestão', items: [
+          { label: 'Painel', screen: 'painel' },
+          { label: 'Reservas', screen: 'reservas' },
+          { label: 'Calendário' },
+          { label: 'Disponibilidade' },
+          { label: 'Mensagens' }
+        ] },
+        { group: 'Site', items: [{ label: 'Editar Website', screen: 'website' }] },
+        { group: 'Administração', items: [{ label: 'Utilizadores' }, { label: 'Atividade' }] }
       ],
+      parent: { topo: 'website' },
       screens,
       act(name, el) {
-        if (name === 'period') { state.period = +el.dataset.v; renderMain(true); }
+        if (name === 'panel') { state.panel = el.dataset.v; renderMain(true); }
+        else if (name === 'filter') { state.filter = el.dataset.v; renderMain(true); }
+        else if (name === 'month') { state.month = +el.dataset.v ? state.month + +el.dataset.v : 0; renderMain(true); }
+        else if (name === 'confirm') {
+          bookings.find((b) => b.id === +el.dataset.id).status = 'confirmada';
+          renderMain(true);
+          toast('Reserva confirmada. Os contadores e os lugares livres já mudaram.');
+        } else if (name === 'saveSite') {
+          saved = { ...site };
+          state.dirty = false;
+          region('sitestatus', saveStatus());
+          toast('Guardado. No site real, o topo mudava logo.');
+        }
       },
       input(name, el) {
-        if (name === 'period') { state.period = +el.value; renderMain(true); }
-        else if (name === 'setcat') {
-          const t = txs.find((x) => x.id === +el.dataset.id);
-          t.cat = el.value;
-          t.manual = true;
-          region('rows', txRows());
-          toast('Categoria alterada. O resumo já tem isto em conta.');
-        } else {
-          state[name] = el.value;
-          region('rows', txRows());
+        if (name === 'site') {
+          site[el.dataset.k] = el.value;
+          state.dirty = JSON.stringify(site) !== JSON.stringify(saved);
+          region('preview', preview());
+          region('sitestatus', saveStatus());
+        } else if (name === 'q') {
+          state.q = el.value;
+          region('rows', rows());
         }
       }
     };
   }
 
-  const demos = { terracota: makeTerracota(), drogaria: makeDrogaria(), contas: makeContas() };
+  const demos = { terracota: makeTerracota(), drogaria: makeDrogaria(), vicentina: makeVicentina() };
 
   appEl.addEventListener('click', (e) => {
     const t = e.target.closest('[data-screen], [data-locked], [data-act]');
