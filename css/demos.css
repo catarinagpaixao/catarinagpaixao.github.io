@@ -5,7 +5,7 @@ html.demo-open { overflow: hidden; }
   height: min(800px, calc(100vh - 32px));
   height: min(800px, calc(100dvh - 32px));
   max-width: none; max-height: none;
-  padding: 0; border: 0; border-radius: 4px; overflow: hidden;
+  padding: 0; border: 0; border-radius: 20px; overflow: hidden;
   background: #fff; color: var(--ink);
   box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
 }
@@ -28,11 +28,11 @@ html.demo-open { overflow: hidden; }
 .demo__notice svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--gold-deep); }
 .demo__notice strong { font-weight: 700; }
 .demo__cta {
-  margin-left: auto; padding: 8px 14px; border-radius: 2px;
-  background: var(--accent); color: var(--ink); font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; text-decoration: none;
+  margin-left: auto; padding: 8px 16px; border-radius: 999px;
+  background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none;
 }
 .demo__close {
-  width: 34px; height: 34px; border: 0; border-radius: 2px; cursor: pointer;
+  width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer;
   display: grid; place-items: center; background: #2b2b2b; color: #fff;
 }
 .demo__close:hover { background: #3a3a3a; }
@@ -43,7 +43,7 @@ html.demo-open { overflow: hidden; }
 .demo__toast {
   position: absolute; left: 50%; bottom: 20px; z-index: 5;
   transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
-  max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 2px;
+  max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 999px;
   background: var(--dark); color: #fff; font-size: 14px; text-align: center;
   box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
   transition: opacity .3s, transform .3s var(--ease-out);
