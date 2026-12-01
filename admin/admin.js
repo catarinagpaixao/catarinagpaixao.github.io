@@ -402,64 +402,40 @@
     const i = S.projetos.findIndex((p) => p.id === a);
     if (i < 0) return '<p>Projeto não encontrado. <a href="#projetos">Voltar</a></p>';
     const p = S.projetos[i]; const P = `projetos.${i}`;
-    const o = opcaoVista(p); const oi = o ? p.opcoes.indexOf(o) : -1;
     const real = horasReais(p.id);
-    const c = calc(opcaoAtiva(p), p.valores); const co = calc(o, p.valores); const pr = preco(p);
-    const iva = p.valores.iva; const pct = p.valores.adjudicacao;
+    const c = calc(opcaoAtiva(p), p.valores); const pr = preco(p);
+    const pct = p.valores.adjudicacao;
 
     const opcoesHtml = `
-      <div class="options">${p.opcoes.map((x, k) => {
-        const cx = calc(x, p.valores);
-        return `<button class="opt ${x === o ? 'is-on' : ''}" data-act="ver-opcao" data-p="${p.id}" data-o="${x.id}">${letra(k)} · ${esc(x.nome)}${p.opcaoId === x.id ? ' ✓' : ''}<small>${rng(cx.vMin, cx.vMax, eur)}</small></button>`;
-      }).join('')}
-      <select data-act-change="add-opcao" data-p="${p.id}" style="width:auto"><option value="">+ Adicionar opção</option>${S.pacotes.map((k) => `<option value="${k.id}">${esc(k.nome)}</option>`).join('')}<option value="vazia">Opção vazia</option></select></div>`;
+      <div class="table-wrap"><table>
+        <tbody>${p.opcoes.map((x, k) => {
+          const cx = calc(x, p.valores);
+          return `<tr>
+            <td><strong style="font-weight:500">${letra(k)} · ${esc(x.nome)}</strong><div class="small muted">${esc(x.prazo)}</div></td>
+            <td class="right num">${rng(cx.vMin, cx.vMax, eur)}</td>
+            <td>${p.opcaoId === x.id ? '<span class="tag tag--ganho">Adjudicada</span>' : `<button class="btn btn--ghost btn--sm" data-act="escolher-opcao" data-p="${p.id}" data-o="${x.id}">Marcar como adjudicada</button>`}</td>
+            <td class="right"><div class="row" style="justify-content:flex-end"><a class="btn btn--sm" href="#orcamento/${p.id}/${x.id}">Orçamento</a><button class="icon-btn" data-act="apagar-opcao" data-p="${p.id}" data-o="${x.id}" title="Apagar opção">✕</button></div></td></tr>`;
+        }).join('')}</tbody></table></div>
+      <div class="row" style="margin-top:12px">
+        <select data-act-change="add-opcao" data-p="${p.id}" style="width:auto"><option value="">+ Adicionar opção</option>${S.pacotes.map((k) => `<option value="${k.id}">${esc(k.nome)}</option>`).join('')}<option value="vazia">Opção vazia</option></select>
+      </div>`;
 
+    // tempo real por etapa da opção adjudicada (só leitura; as horas orçadas editam-se no orçamento)
     let opcaoHtml = '';
-    if (o) {
-      const O = `${P}.opcoes.${oi}`;
-      const grupos = [];
-      o.etapas.forEach((e, k) => { let g = grupos.find((x) => x.modulo === e.modulo); if (!g) grupos.push((g = { modulo: e.modulo, itens: [] })); g.itens.push([e, k]); });
+    const oa = opcaoAtiva(p);
+    if (oa) {
+      let mod = null;
       opcaoHtml = `
-        <div class="form" style="margin-top:16px">
-          ${field('Nome da opção', inp(`${O}.nome`))}
-          ${field('Prazo', inp(`${O}.prazo`))}
-          <div class="row" style="align-items:flex-end">
-            ${p.opcaoId === o.id ? '<span class="tag tag--ganho">Opção adjudicada</span>' : `<button class="btn btn--ghost btn--sm" data-act="escolher-opcao" data-p="${p.id}" data-o="${o.id}">Marcar como adjudicada</button>`}
-            <button class="btn btn--danger btn--sm" data-act="apagar-opcao" data-p="${p.id}" data-o="${o.id}">Apagar opção</button>
-          </div>
-        </div>
-        <div class="table-wrap" style="margin-top:16px"><table>
-          <thead><tr><th>Etapa</th><th>O que inclui</th><th class="right">Mín. h</th><th class="right">Máx. h</th><th title="Entra no preço">Cobrada</th><th class="right">Real</th><th style="width:120px"></th><th></th></tr></thead>
-          <tbody>${grupos.map((g) => `<tr class="mod-row"><td colspan="8">${esc(g.modulo || 'Outras etapas')}</td></tr>` + g.itens.map(([e, k]) => {
+      <div class="card" style="margin-top:16px"><h2>Tempo por etapa${p.opcaoId ? '' : ` <span class="small muted" style="font-weight:400">(${letra(p.opcoes.indexOf(oa))})</span>`}</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Etapa</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:30%"></th></tr></thead>
+          <tbody>${oa.etapas.map((e) => {
             const rr = horasReais(p.id, etapaKey(e));
-            return `<tr>
-              <td>${inp(`${O}.etapas.${k}.nome`)}</td>
-              <td>${inp(`${O}.etapas.${k}.descricao`)}</td>
-              <td class="w-num">${inp(`${O}.etapas.${k}.min`, 'num')}</td>
-              <td class="w-num">${inp(`${O}.etapas.${k}.max`, 'num')}</td>
-              <td class="w-xs">${inp(`${O}.etapas.${k}.cobrada`, 'bool')}</td>
-              <td class="right num">${fh(rr)}</td>
-              <td>${bar(rr, +e.min || 0, +e.max || 0)}</td>
-              <td class="w-xs"><button class="icon-btn" title="Apagar etapa" data-act="apagar-etapa" data-path="${O}.etapas" data-i="${k}">✕</button></td></tr>`;
-          }).join('')).join('')}</tbody>
-          <tfoot><tr><td colspan="2">Total (todas as etapas)</td><td class="right num">${fh(co.tMin)}</td><td class="right num">${fh(co.tMax)}</td><td></td><td class="right num">${fh(real)}</td><td>${bar(real, co.tMin, co.tMax)}</td><td></td></tr></tfoot>
-        </table></div>
-        <button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="add-etapa" data-path="${O}.etapas">+ Etapa</button>
-
-        <div class="grid grid--2" style="margin-top:20px">
-          <div><h3>Valores desta opção</h3>
-            <table style="margin-top:8px"><tbody>
-              <tr><td>Horas cobradas</td><td class="right num">${rng(co.hMin, co.hMax, fh)}</td></tr>
-              <tr><td>Preço sem IVA</td><td class="right num">${rng(co.vMin, co.vMax, eur)}</td></tr>
-              <tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(co.vMin * iva, co.vMax * iva, eur)}</td></tr>
-              <tr><td><strong>Total com IVA</strong></td><td class="right num"><strong>${rng(co.vMin * (1 + iva), co.vMax * (1 + iva), eur)}</strong></td></tr>
-            </tbody></table>
-          </div>
-          <div><h3>Linhas do documento de orçamento</h3>
-            <table style="margin-top:8px"><tbody>${o.linhas.map((l, k) => `<tr><td style="width:36%">${inp(`${O}.linhas.${k}.servico`)}</td><td>${inp(`${O}.linhas.${k}.descricao`)}</td><td class="w-xs"><button class="icon-btn" data-act="apagar-linha" data-path="${O}.linhas" data-i="${k}" title="Apagar linha">✕</button></td></tr>`).join('')}</tbody></table>
-            <div class="row" style="margin-top:10px"><button class="btn btn--ghost btn--sm" data-act="add-linha" data-path="${O}.linhas">+ Linha</button><a class="btn btn--sm" href="#orcamento/${p.id}/${o.id}">Orçamento</a><a class="btn btn--sm" href="#proposta/${p.id}">Proposta comercial</a></div>
-          </div>
-        </div>`;
+            const cab = e.modulo !== mod ? `<tr class="mod-row"><td colspan="4">${esc((mod = e.modulo) || 'Outras etapas')}</td></tr>` : '';
+            return cab + `<tr><td>${esc(e.nome)}</td><td class="right num">${rng(+e.min || 0, +e.max || 0, fh)}</td><td class="right num">${fh(rr)}</td><td>${bar(rr, +e.min || 0, +e.max || 0)}</td></tr>`;
+          }).join('')}</tbody>
+          <tfoot><tr><td>Total</td><td class="right num">${rng(c.tMin, c.tMax, fh)}</td><td class="right num">${fh(real)}</td><td>${bar(real, c.tMin, c.tMax)}</td></tr></tfoot>
+        </table></div></div>`;
     }
 
     const regs = regsDe(p.id).sort((x, y) => y.inicio - x.inicio);
@@ -500,7 +476,8 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top:16px"><h2>Opções e orçamento</h2>${opcoesHtml}${opcaoHtml}</div>
+      <div class="card" style="margin-top:16px"><h2>Opções</h2>${opcoesHtml}</div>
+      ${opcaoHtml}
 
       <div class="card" style="margin-top:16px"><h2>Registos de tempo</h2>
         ${regs.length ? registosTabela(regs, false) : '<p class="muted">Ainda sem tempo registado neste projeto.</p>'}
@@ -552,7 +529,7 @@
     return `<div class="doc">
       ${cabecalho('ORÇAMENTO', [`N.º ${esc(o.numero || '[por atribuir]')}`, `Data ${o.data ? dLong(o.data) : dLong(Date.now())}`, `Validade ${s.validade} dias`])}
       <div class="doc__meta">
-        <div><div class="doc__label">CLIENTE</div>${ed1(on, `${P}.cliente.nome`, 'strong', 'b')}${ed1(on, `${P}.cliente.morada`, 'p')}${on || p.cliente.nif ? `<p>NIF ${ed1(on, `${P}.cliente.nif`)}</p>` : ''}</div>
+        <div><div class="doc__label">CLIENTE</div><strong class="b">${esc(p.cliente.nome)}</strong><p>${esc(p.cliente.morada)}</p>${p.cliente.nif ? `<p>NIF ${esc(p.cliente.nif)}</p>` : ''}</div>
         <div><div class="doc__label">PROJETO</div>${ed1(on, `${O}.nome`, 'strong', 'b')}<p>Prazo de execução: ${ed1(on, `${O}.prazo`)}</p></div>
       </div>
       <table><thead><tr><th style="width:40px">#</th><th style="width:30%">SERVIÇO</th><th>DESCRIÇÃO</th>${on ? '<th class="no-print" style="width:30px"></th>' : ''}</tr></thead>
@@ -585,7 +562,7 @@
       <button class="btn btn--ghost btn--sm" style="margin-top:8px" data-act="add-etapa" data-path="${O}.etapas">+ Etapa</button>
       <table class="compact" style="margin-top:12px"><tbody>
         <tr><td>Horas cobradas</td><td class="right num">${rng(c.hMin, c.hMax, fh)}</td></tr>
-        <tr><td>Valor/hora</td><td class="right num" style="width:110px">${inp(`${P}.valores.valorHora`, 'num')}</td></tr>
+        <tr><td>Valor/hora</td><td class="right num">${eur(p.valores.valorHora)}</td></tr>
         <tr><td>Sem IVA</td><td class="right num">${rng(c.vMin, c.vMax, eur)}</td></tr>
         <tr><td><strong>Com IVA</strong></td><td class="right num"><strong>${rng(c.vMin * (1 + iva), c.vMax * (1 + iva), eur)}</strong></td></tr>
       </tbody></table></div>`;
@@ -1033,7 +1010,7 @@
       const p = projeto(el.dataset.p);
       const k = S.pacotes.find((x) => x.id === el.value);
       const o = k ? opcaoDePacote(k) : { id: uid(), nome: 'Nova opção', prazo: '', numero: '', data: '', etapas: [], linhas: [] };
-      p.opcoes.push(o); vista[p.id] = o.id; save(); render(); return;
+      p.opcoes.push(o); vista[p.id] = o.id; save(); location.hash = `#orcamento/${p.id}/${o.id}`; return;
     }
     if (el.dataset.actChange === 'manual-proj') { ui.tempoManual = el.value; render(); }
   });
