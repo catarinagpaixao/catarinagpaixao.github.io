@@ -316,6 +316,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
   font-size: 15px; font-weight: 400; white-space: nowrap;
   transition: background-color .6s var(--ease-soft), color .3s;
 }
+.slider__tab { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding-top: 6px; padding-bottom: 6px; }
+.slider__tab span { display: block; }
+.slider__tabs { border-radius: 22px; }
+.slider__tab { border-radius: 17px; }
 .slider__tab:hover { color: #fff; }
 .slider__tab.is-active { background: var(--gold); color: #fff; font-weight: 500; }
 html[data-brand="vicentina"] .slider__tab.is-active { color: var(--ink); }
