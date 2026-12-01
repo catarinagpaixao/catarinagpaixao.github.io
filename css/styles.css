@@ -246,22 +246,31 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .facts .facts__tools dd { font-size: 14px; color: var(--text-2); }
 
 /* Serviços */
-.services { width: 100%; max-width: 980px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.services { width: 100%; max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.35fr); align-items: center; gap: 14px; }
+.services > .service { align-self: stretch; }
+.services__plus {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--gold); color: var(--ink); font-size: 26px; font-weight: 400; line-height: 1;
+}
 .service {
-  padding: 32px 32px 28px; border-radius: var(--radius-md); background: var(--blush);
-  display: flex; flex-direction: column; gap: 16px; text-align: left;
+  padding: clamp(20px, 3.2vh, 32px) clamp(22px, 2.4vw, 32px); border-radius: var(--radius-md); background: var(--blush);
+  display: flex; flex-direction: column; gap: clamp(10px, 1.6vh, 16px); text-align: left;
   transition: transform .45s var(--ease-soft);
 }
 .service:hover { transform: translateY(-4px); }
 .service__top { display: flex; align-items: center; gap: 16px; }
-.service h3 { font-size: 26px; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; }
-.service p { color: var(--text-2); font-size: 16px; }
+.service h3 { font-size: clamp(22px, 3vh, 26px); font-weight: 500; line-height: 1.2; letter-spacing: -.01em; }
+.service p { color: var(--text-2); font-size: clamp(15px, 2vh, 16px); }
 .service__icon {
-  flex-shrink: 0; width: 56px; height: 56px; padding: 14px; border-radius: 50%;
+  flex-shrink: 0; width: clamp(44px, 6vh, 56px); height: clamp(44px, 6vh, 56px); padding: clamp(11px, 1.5vh, 14px); border-radius: 50%;
   background: var(--white); color: var(--gold-deep); stroke-width: 1.5;
 }
-.service__list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
-.service__list li { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.service__list { display: flex; flex-direction: column; gap: clamp(5px, 1vh, 9px); padding: 2px 0; }
+.service__list li { display: flex; align-items: flex-start; gap: 10px; font-size: clamp(14px, 1.9vh, 16px); line-height: 1.4; }
+.service__list li svg { margin-top: .15em; }
+.service__list--cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; row-gap: clamp(5px, 1vh, 9px); }
+.service__kicker { font-size: 12px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-deep); }
+.service--dark .service__kicker { color: var(--gold); }
 .service__list svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--gold-deep); stroke-width: 2; }
 .service__link {
   margin-top: auto; align-self: flex-start; padding-top: 6px;
@@ -275,7 +284,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .service--dark .service__icon { background: var(--dark-3); color: var(--gold); }
 .service--dark .service__list svg { color: var(--gold); }
 .service--dark .service__link { color: #fff; }
-.services__for { margin-top: 22px; color: var(--text-2); font-size: 15px; text-align: center; }
+.services__for { margin-top: clamp(10px, 2vh, 22px); color: var(--text-2); font-size: 15px; text-align: center; }
 .badge {
   font-size: 12px; font-weight: 500; padding: 4px 12px; border-radius: 999px;
   background: var(--rose); color: var(--ink); white-space: nowrap;
@@ -371,6 +380,13 @@ html[data-brand="vicentina"] .slider__tab.is-active { color: var(--ink); }
 @media (max-height: 700px), (max-width: 760px) {
   .slide .project p, .slide .project__link { display: none; }
 }
+
+/* Serviços: a secção cabe no ecrã */
+#servicos { padding-bottom: clamp(14px, 4vh, 56px); }
+#servicos .head { margin-bottom: clamp(16px, 3.4vh, 44px); gap: clamp(8px, 1.4vh, 18px); }
+#servicos .title { font-size: clamp(30px, min(4.6vw, 6.2vh), 64px); }
+#servicos .lead { font-size: clamp(15px, 2.1vh, 18px); }
+@media (max-height: 700px) and (min-width: 761px) { #servicos .eyebrow { display: none; } }
 
 /* Processo */
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -534,7 +550,7 @@ html[data-brand="vicentina"] .slider__tab.is-active { color: var(--ink); }
 
 
 @media (max-width: 1080px) {
-  .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .services { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.35fr); gap: 10px; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dots { right: 14px; }
 }
@@ -553,6 +569,8 @@ html[data-brand="vicentina"] .slider__tab.is-active { color: var(--ink); }
   .nav__links { display: none; }
   .dots { display: none; }
   .services { grid-template-columns: minmax(0, 1fr); }
+  .services__plus { justify-self: center; margin: -6px 0; position: relative; z-index: 1; }
+  .service__list--cols { grid-template-columns: minmax(0, 1fr); }
   .projects { grid-template-columns: minmax(0, 1fr); }
   .slider__nav { width: 100%; }
   .slider__arrows { display: none; }
