@@ -4,6 +4,8 @@
   'use strict';
 
   const KEY = 'cp-admin-v1';
+  // repositório privado onde ficam os dados (só acessível com um token da conta)
+  const REPO = 'catarinagpaixao/catarina-admin-dados', FICHEIRO = 'dados.json';
   const ESTADOS = [
     ['proposta', 'Proposta'],
     ['ganho', 'Ganho'],
@@ -673,7 +675,6 @@
           ${field('Próximo n.º de orçamento', inp('settings.proximoNumero', 'num'))}
         </div></div>
       <div class="card" style="margin-top:16px"><h2>Acesso e dados online</h2>
-        <p style="margin-top:6px">Os dados estão em <strong style="font-weight:500">${esc(gh.repo)}</strong> · ${esc(gh.path)}. Cada alteração fica como um commit nesse repositório privado.</p>
         <div class="row" style="margin-top:12px"><button class="btn btn--ghost" data-act="gh-tentar">Sincronizar agora</button><button class="btn btn--ghost" data-act="sair">Sair</button></div>
         <div class="grid grid--2" style="margin-top:20px">
           <form class="form" data-form="mudar-pw" style="grid-template-columns:1fr">
@@ -684,7 +685,6 @@
           </form>
           <form class="form" data-form="mudar-token" style="grid-template-columns:1fr">
             <h3>Trocar token do GitHub</h3>
-            <p class="small muted">Para quando o token expirar.</p>
             ${field('Novo token', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">')}
             <div><button class="btn btn--sm">Trocar</button></div>
           </form>
@@ -867,7 +867,6 @@
   /* ---------- ecrãs de entrada ---------- */
   function gate(mode, erro = '') {
     document.body.classList.add('locked');
-    const a = getAuth();
     const err = erro ? `<p class="gate__err">${esc(erro)}</p>` : '';
     view.innerHTML = mode === 'login' ? `
       <form class="card gate" data-form="login">
@@ -879,21 +878,17 @@
       </form>` : `
       <form class="card gate" data-form="setup">
         <h1>Configurar o acesso</h1>
-        <p class="muted">Só na primeira vez em cada computador. Os dados ficam no teu repositório privado do GitHub; o token fica neste browser encriptado com a tua palavra-passe.</p>
-        ${field('Repositório (dono/nome)', `<input name="repo" required value="${esc(a?.repo || '')}">`)}
-        ${field('Ficheiro', `<input name="path" value="${esc(a?.path || 'dados.json')}">`)}
         ${field('Token do GitHub', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">')}
         ${field('Palavra-passe (mín. 8 caracteres)', '<input name="pw" type="password" minlength="8" required autocomplete="new-password">')}
         ${field('Repete a palavra-passe', '<input name="pw2" type="password" minlength="8" required autocomplete="new-password">')}
         ${err}
         <button class="btn btn--gold">Entrar</button>
-        <p class="small muted">Token: GitHub → Settings → Developer settings → Fine-grained tokens, só para esse repositório, com <em>Contents: Read and write</em>.</p>
       </form>`;
     view.querySelector('input[autofocus], input')?.focus();
   }
 
-  async function abrir(token, repo, path) {
-    gh = { repo, path, token };
+  async function abrir(token) {
+    gh = { repo: REPO, path: FICHEIRO, token };
     document.body.classList.remove('locked');
     const c = await lerCache();
     if (c?.data) { S = normalize(c.data); ghSha = c.sha || null; }
@@ -913,16 +908,16 @@
 
     if (tipo === 'setup') {
       ocupado(f, true);
-      const repo = d.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''), path = d.path.trim() || 'dados.json', token = d.token.trim();
-      gh = { repo, path, token };
+      const token = d.token.trim();
+      gh = { repo: REPO, path: FICHEIRO, token };
       try {
         await ghGet(); // confirma repositório e token (404 = ficheiro ainda não existe, também serve)
         const salt = crypto.getRandomValues(new Uint8Array(16));
         K = await deriveKey(d.pw, salt);
         localStorage.removeItem(KEY);
-        await guardarAuth(K, salt, repo, path, token);
-        await abrir(token, repo, path);
-      } catch (err) { gh = null; K = null; gate('setup', `Não foi possível ligar: ${err.message}. Confirma o repositório e as permissões do token.`); }
+        await guardarAuth(K, salt, REPO, FICHEIRO, token);
+        await abrir(token);
+      } catch (err) { gh = null; K = null; gate('setup', `Não foi possível ligar: ${err.message}. Confirma as permissões do token.`); }
       return;
     }
     if (tipo === 'login') {
@@ -932,7 +927,7 @@
         K = await deriveKey(d.pw, b64bytes(a.salt));
         const { token } = JSON.parse(await decrypt(K, a));
         sessionStorage.setItem(SESSKEY, bytesB64(await crypto.subtle.exportKey('raw', K)));
-        await abrir(token, a.repo, a.path);
+        await abrir(token);
       } catch { K = null; gate('login', 'Palavra-passe errada.'); }
       return;
     }
@@ -963,7 +958,7 @@
       try {
         K = await crypto.subtle.importKey('raw', b64bytes(sess), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
         const { token } = JSON.parse(await decrypt(K, a));
-        await abrir(token, a.repo, a.path); return;
+        await abrir(token); return;
       } catch { K = null; sessionStorage.removeItem(SESSKEY); }
     }
     gate('login');
