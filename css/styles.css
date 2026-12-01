@@ -106,10 +106,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 }
 .nav__left { display: flex; align-items: center; gap: 36px; }
 .nav__logo {
-  font-weight: 500; font-size: 22px; line-height: 1;
-  letter-spacing: -.01em; color: var(--ink); text-decoration: none;
+  font-weight: 500; font-size: 24px; line-height: 1;
+  letter-spacing: .04em; color: var(--gold); text-decoration: none;
+  transition: color .9s var(--ease-soft);
 }
-.nav__logo span { color: var(--gold); transition: color .9s var(--ease-soft); }
 .nav__sep { display: none; }
 .nav__links { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 15px; font-weight: 400; }
 .nav__links a {
