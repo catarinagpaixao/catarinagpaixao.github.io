@@ -20,7 +20,8 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
-  const eur = (n) => (n ?? 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+  // 1.040,00 € (o pt-PT não separa os milhares em números de 4 algarismos)
+  const eur = (n) => (n ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const fh = (h) => round(h, 1).toLocaleString('pt-PT') + ' h';
   const H = (ms) => ms / 3600000;
   const fdur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
@@ -50,9 +51,16 @@
         proximoNumero: 1, ultimaCopia: null,
       },
       modulos: [], pacotes: [], projetos: [], registos: [], timer: null, timerSel: { projetoId: '', etapa: '' },
+      modeloProposta: {
+        titulo: 'Proposta',
+        secoes: [
+          ['Enquadramento', 'texto'], ['Diagnóstico', 'texto'], ['Solução proposta', 'texto'], ['Orçamento', 'orcamento'],
+          ['Suporte pós-venda', 'texto'], ['Condições de pagamento', 'texto'], ['Não incluído', 'texto'], ['Próximos passos', 'texto'],
+        ].map(([titulo, tipo], i) => ({ id: 's' + i, titulo, tipo, html: '' })),
+      },
     };
   }
-  function normalize(d) { const b = blank(); return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } }; }
+  function normalize(d) { const b = blank(); return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) }, modeloProposta: d.modeloProposta || b.modeloProposta }; }
   let S = blank();
   const save = () => { persistLocal(); schedulePush(); };
 
@@ -254,11 +262,11 @@
     if (document.body.classList.contains('locked') || !gh) return;
     const r = route();
     document.querySelectorAll('[data-tab]').forEach((t) => {
-      const map = { projeto: 'projetos', orcamento: 'projetos' };
+      const map = { projeto: 'projetos', orcamento: 'projetos', proposta: 'projetos', modelo: 'base' };
       t.classList.toggle('is-on', t.dataset.tab === (map[r.name] || r.name));
     });
     renderTimer();
-    const fn = { painel, projetos, projeto: projetoView, orcamento: orcamentoView, tempo, base, definicoes }[r.name] || painel;
+    const fn = { painel, projetos, projeto: projetoView, orcamento: orcamentoView, proposta: propostaView, modelo: modeloView, tempo, base, definicoes }[r.name] || painel;
     view.innerHTML = fn(r);
   }
 
@@ -370,7 +378,7 @@
     const filtros = [['ativos', 'Ativos'], ['proposta', 'Propostas'], ['entregue', 'Entregues'], ['perdido', 'Perdidos'], ['todos', 'Todos']];
     const lista = S.projetos.filter((p) => ui.filtro === 'todos' || (ui.filtro === 'ativos' ? ATIVOS.includes(p.estado) : p.estado === ui.filtro));
     return `
-      <div class="head"><div><h1>Projetos</h1><p>Propostas, projetos ganhos e o tempo que cada um levou.</p></div>
+      <div class="head"><div><h1>Projetos</h1></div>
         <button class="btn" data-act="novo-projeto">Novo projeto</button></div>
       <div class="options" style="margin-bottom:16px">${filtros.map(([v, l]) => `<button class="opt ${ui.filtro === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="card table-wrap">
@@ -406,7 +414,7 @@
       }).join('')}
       <select data-act-change="add-opcao" data-p="${p.id}" style="width:auto"><option value="">+ Adicionar opção</option>${S.pacotes.map((k) => `<option value="${k.id}">${esc(k.nome)}</option>`).join('')}<option value="vazia">Opção vazia</option></select></div>`;
 
-    let opcaoHtml = '<p class="muted" style="margin-top:12px">Adiciona uma opção a partir de um pacote da base de orçamentos.</p>';
+    let opcaoHtml = '';
     if (o) {
       const O = `${P}.opcoes.${oi}`;
       const grupos = [];
@@ -449,7 +457,7 @@
           </div>
           <div><h3>Linhas do documento de orçamento</h3>
             <table style="margin-top:8px"><tbody>${o.linhas.map((l, k) => `<tr><td style="width:36%">${inp(`${O}.linhas.${k}.servico`)}</td><td>${inp(`${O}.linhas.${k}.descricao`)}</td><td class="w-xs"><button class="icon-btn" data-act="apagar-linha" data-path="${O}.linhas" data-i="${k}" title="Apagar linha">✕</button></td></tr>`).join('')}</tbody></table>
-            <div class="row" style="margin-top:10px"><button class="btn btn--ghost btn--sm" data-act="add-linha" data-path="${O}.linhas">+ Linha</button><a class="btn btn--sm" href="#orcamento/${p.id}/${o.id}">Ver orçamento</a></div>
+            <div class="row" style="margin-top:10px"><button class="btn btn--ghost btn--sm" data-act="add-linha" data-path="${O}.linhas">+ Linha</button><a class="btn btn--sm" href="#orcamento/${p.id}/${o.id}">Orçamento</a><a class="btn btn--sm" href="#proposta/${p.id}">Proposta comercial</a></div>
           </div>
         </div>`;
     }
@@ -458,7 +466,7 @@
     return `
       <a href="#projetos" class="back">← Projetos</a>
       <div class="head"><div><h1>${esc(p.nome)}</h1><p>${esc(p.cliente.nome)} · criado a ${dLong(p.criado)}</p></div>
-        <div class="row">${sel(`${P}.estado`, ESTADOS, 'style="width:auto"')}<button class="btn btn--gold" data-act="comecar-aqui" data-p="${p.id}">Começar contador</button><button class="btn btn--danger" data-act="apagar-projeto" data-p="${p.id}">Apagar</button></div></div>
+        <div class="row">${sel(`${P}.estado`, ESTADOS, 'style="width:auto"')}<a class="btn btn--ghost" href="#proposta/${p.id}">Proposta comercial</a><button class="btn btn--gold" data-act="comecar-aqui" data-p="${p.id}">Começar contador</button><button class="btn btn--danger" data-act="apagar-projeto" data-p="${p.id}">Apagar</button></div></div>
 
       <div class="grid grid--4" style="margin-bottom:16px">
         <div class="card"><div class="kpi__label">Horas reais</div><div class="kpi__value">${fh(real)}</div><div class="kpi__sub">Orçado: ${rng(c.tMin, c.tMax, fh)}</div></div>
@@ -489,7 +497,6 @@
             <tr><td class="w-xs">${inp(`${P}.pagamentos.adjudicacao`, 'bool')}</td><td>Adjudicação (${round(pct * 100)}%)</td><td class="right num">${rng(pr.min * pct, pr.max * pct, eur)}</td></tr>
             <tr><td class="w-xs">${inp(`${P}.pagamentos.final`, 'bool')}</td><td>Entrega final (${round((1 - pct) * 100)}%)</td><td class="right num">${rng(pr.min * (1 - pct), pr.max * (1 - pct), eur)}</td></tr>
           </tbody></table>
-          <p class="small muted" style="margin-top:8px">Valores sem IVA. Marca quando receberes.</p>
         </div>
       </div>
 
@@ -501,49 +508,181 @@
   }
 
   /* ----- documento de orçamento ----- */
-  function docHtml(p, o) {
+  /* ----- edição dentro dos documentos ----- */
+  const PERMITIDAS = { P: 'p', DIV: 'p', UL: 'ul', OL: 'ol', LI: 'li', STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', BR: 'br', H2: 'h3', H3: 'h3', H4: 'h3' };
+  function limpa(html) {
+    const t = document.createElement('template'); t.innerHTML = html || '';
+    const out = document.createElement('div');
+    const walk = (node, dest) => node.childNodes.forEach((n) => {
+      if (n.nodeType === 3) { dest.appendChild(document.createTextNode(n.textContent)); return; }
+      if (n.nodeType !== 1) return;
+      const tag = PERMITIDAS[n.tagName];
+      if (!tag) { walk(n, dest); return; }
+      // evita parágrafos dentro de parágrafos
+      if (tag === 'p' && dest.closest && dest.closest('p,li,h3')) { walk(n, dest); return; }
+      const el = document.createElement(tag); dest.appendChild(el); walk(n, el);
+    });
+    walk(t.content, out);
+    return out.innerHTML;
+  }
+  // texto simples editável (uma linha)
+  const ed1 = (on, path, tag = 'span', cls = '', fallback = '') => {
+    const v = getAt(path); const txt = v == null || v === '' ? fallback : v;
+    return on ? `<${tag} class="ce ${cls}" contenteditable="plaintext-only" spellcheck="true" data-ce="${esc(path)}">${esc(txt)}</${tag}>` : `<${tag} class="${cls}">${esc(txt)}</${tag}>`;
+  };
+  // texto formatado
+  const edR = (on, path) => on ? `<div class="rt ce" contenteditable="true" spellcheck="true" data-rt="${esc(path)}">${limpa(getAt(path))}</div>` : `<div class="rt">${limpa(getAt(path))}</div>`;
+
+  function cabecalho(titulo, linhas) {
+    const s = S.settings;
+    return `<div class="doc__top">
+        <div class="doc__brand"><strong><span>CP</span> · ${esc(s.nome)}</strong>
+          <p>${s.nif ? 'NIF ' + esc(s.nif) : ''}</p><p>${[s.email, s.telefone].filter(Boolean).map(esc).join(' · ')}</p><p>${esc(s.site)}</p></div>
+        <div class="doc__title"><h1>${titulo}</h1>${linhas.map((l) => `<p>${l}</p>`).join('')}</div>
+      </div>`;
+  }
+
+  function docHtml(p, o, on = false) {
     const s = S.settings; const c = calc(o, p.valores); const iva = p.valores.iva;
+    const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
     const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
     const min = fechado ? +p.precoFinal : c.vMin, max = fechado ? +p.precoFinal : c.vMax;
     const pct = round(p.valores.adjudicacao * 100);
+    const condPadrao = `Pagamento: ${pct}% na adjudicação e ${round(100 - pct)}% na entrega.${fechado ? '' : ' Valor final fechado na adjudicação.'}`;
     return `<div class="doc">
-      <div class="doc__top">
-        <div class="doc__brand"><strong><span>CP</span> · ${esc(s.nome || 'O teu nome')}</strong>
-          <p>${s.nif ? 'NIF ' + esc(s.nif) : ''}</p><p>${[s.email, s.telefone].filter(Boolean).map(esc).join(' · ')}</p><p>${esc(s.site)}</p></div>
-        <div class="doc__title"><h1>ORÇAMENTO</h1>
-          <p>N.º ${esc(o.numero || '[por atribuir]')}</p><p>Data ${o.data ? dLong(o.data) : dLong(Date.now())}</p><p>Validade ${s.validade} dias</p></div>
-      </div>
+      ${cabecalho('ORÇAMENTO', [`N.º ${esc(o.numero || '[por atribuir]')}`, `Data ${o.data ? dLong(o.data) : dLong(Date.now())}`, `Validade ${s.validade} dias`])}
       <div class="doc__meta">
-        <div><div class="doc__label">CLIENTE</div><strong style="font-weight:500">${esc(p.cliente.nome)}</strong><p>${esc(p.cliente.morada)}</p><p>${p.cliente.nif ? 'NIF ' + esc(p.cliente.nif) : ''}</p></div>
-        <div><div class="doc__label">PROJETO</div><strong style="font-weight:500">${esc(o.nome)}</strong><p>Prazo de execução: ${esc(o.prazo)}</p></div>
+        <div><div class="doc__label">CLIENTE</div>${ed1(on, `${P}.cliente.nome`, 'strong', 'b')}${ed1(on, `${P}.cliente.morada`, 'p')}${on || p.cliente.nif ? `<p>NIF ${ed1(on, `${P}.cliente.nif`)}</p>` : ''}</div>
+        <div><div class="doc__label">PROJETO</div>${ed1(on, `${O}.nome`, 'strong', 'b')}<p>Prazo de execução: ${ed1(on, `${O}.prazo`)}</p></div>
       </div>
-      <table><thead><tr><th style="width:40px">#</th><th style="width:30%">SERVIÇO</th><th>DESCRIÇÃO</th></tr></thead>
-        <tbody>${o.linhas.map((l, k) => `<tr><td>${String(k + 1).padStart(2, '0')}</td><td>${esc(l.servico)}</td><td>${esc(l.descricao)}</td></tr>`).join('')}</tbody></table>
+      <table><thead><tr><th style="width:40px">#</th><th style="width:30%">SERVIÇO</th><th>DESCRIÇÃO</th>${on ? '<th class="no-print" style="width:30px"></th>' : ''}</tr></thead>
+        <tbody>${o.linhas.map((l, k) => `<tr><td>${String(k + 1).padStart(2, '0')}</td><td>${ed1(on, `${O}.linhas.${k}.servico`)}</td><td>${ed1(on, `${O}.linhas.${k}.descricao`)}</td>${on ? `<td class="no-print"><button class="icon-btn" data-act="apagar-linha" data-path="${O}.linhas" data-i="${k}" title="Apagar linha">✕</button></td>` : ''}</tr>`).join('')}</tbody></table>
+      ${on ? `<button class="btn btn--ghost btn--sm no-print" style="margin-top:8px" data-act="add-linha" data-path="${O}.linhas">+ Linha</button>` : ''}
       <table class="doc__totals"><tbody>
         <tr><td>Subtotal</td><td class="right num">${rng(min, max, eur)}</td></tr>
         <tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(min * iva, max * iva, eur)}</td></tr>
         <tr><td>Total</td><td class="right num">${rng(min * (1 + iva), max * (1 + iva), eur)}</td></tr>
       </tbody></table>
-      <div class="doc__cond"><div class="doc__label">CONDIÇÕES</div>
-        <p>Pagamento: ${pct}% na adjudicação e ${round(100 - pct)}% na entrega.${fechado ? '' : ' Valor final fechado na adjudicação.'}</p></div>
+      <div class="doc__cond"><div class="doc__label">CONDIÇÕES</div>${ed1(on, `${O}.condicoes`, 'p', '', condPadrao)}</div>
       <div class="doc__sign">
         <div>Aceito o presente orçamento - ${esc(p.cliente.nome)}<br>Data e assinatura</div>
         <div>${esc(s.nome)}<br>Data e assinatura</div>
       </div></div>`;
   }
 
+  // painel lateral: horas e preço de uma opção, editáveis
+  function painelHoras(p, o, comSeletor) {
+    const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
+    const c = calc(o, p.valores); const iva = p.valores.iva;
+    let mod = null;
+    const linhas = o.etapas.map((e, k) => {
+      const cab = e.modulo !== mod ? `<tr class="mod-row"><td colspan="4">${esc((mod = e.modulo) || 'Outras etapas')}</td></tr>` : '';
+      return cab + `<tr><td>${inp(`${O}.etapas.${k}.nome`)}</td><td class="w-num">${inp(`${O}.etapas.${k}.min`, 'num')}</td><td class="w-num">${inp(`${O}.etapas.${k}.max`, 'num')}</td><td class="w-xs">${inp(`${O}.etapas.${k}.cobrada`, 'bool', 'title="Cobrada"')}</td></tr>`;
+    }).join('');
+    return `<div class="card side__card"><h3>Horas e preço</h3>
+      ${comSeletor ? `<div class="options" style="margin-top:10px">${p.opcoes.map((x, k) => `<button class="opt ${x === o ? 'is-on' : ''}" data-act="ver-opcao" data-p="${p.id}" data-o="${x.id}">${letra(k)}</button>`).join('')}</div>` : ''}
+      <table class="compact" style="margin-top:10px"><thead><tr><th>Etapa</th><th class="right">Mín.</th><th class="right">Máx.</th><th></th></tr></thead><tbody>${linhas}</tbody></table>
+      <button class="btn btn--ghost btn--sm" style="margin-top:8px" data-act="add-etapa" data-path="${O}.etapas">+ Etapa</button>
+      <table class="compact" style="margin-top:12px"><tbody>
+        <tr><td>Horas cobradas</td><td class="right num">${rng(c.hMin, c.hMax, fh)}</td></tr>
+        <tr><td>Valor/hora</td><td class="right num" style="width:110px">${inp(`${P}.valores.valorHora`, 'num')}</td></tr>
+        <tr><td>Sem IVA</td><td class="right num">${rng(c.vMin, c.vMax, eur)}</td></tr>
+        <tr><td><strong>Com IVA</strong></td><td class="right num"><strong>${rng(c.vMin * (1 + iva), c.vMax * (1 + iva), eur)}</strong></td></tr>
+      </tbody></table></div>`;
+  }
+
+  const barraTexto = () => `<div class="card side__card"><h3>Texto</h3>
+    <div class="fmt" style="margin-top:10px">
+      <button data-cmd="bold" title="Negrito"><strong>B</strong></button>
+      <button data-cmd="italic" title="Itálico"><em>I</em></button>
+      <button data-cmd="h3" title="Subtítulo">T</button>
+      <button data-cmd="p" title="Parágrafo">¶</button>
+      <button data-cmd="insertUnorderedList" title="Lista"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+      <button data-cmd="insertOrderedList" title="Lista numerada">1.</button>
+    </div></div>`;
+
   function orcamentoView({ a, b }) {
     const p = projeto(a); const o = p?.opcoes.find((x) => x.id === b);
     if (!o) return '<p>Orçamento não encontrado. <a href="#projetos">Voltar</a></p>';
-    const falta = !S.settings.nome || !S.settings.nif;
     return `
       <a href="#projeto/${p.id}" class="back">← ${esc(p.nome)}</a>
-      <div class="head"><div><h1>Orçamento</h1><p>${esc(o.nome)}</p></div>
+      <div class="head"><div><h1>Orçamento</h1></div>
         <div class="row">${o.numero ? '' : `<button class="btn btn--ghost" data-act="numerar" data-p="${p.id}" data-o="${o.id}">Atribuir n.º ${proxNumero()}</button>`}
+        <a class="btn btn--ghost" href="#proposta/${p.id}">Proposta comercial</a>
         <button class="btn" data-act="imprimir" data-p="${p.id}" data-o="${o.id}">Imprimir ou guardar PDF</button></div></div>
-      ${falta ? '<p class="card" style="margin-bottom:16px;background:var(--blush)">Preenche os teus dados (nome, NIF, contactos) em <a href="#definicoes">Definições</a> para aparecerem no orçamento.</p>' : ''}
-      <div class="preview">${docHtml(p, o)}</div>`;
+      <div class="editor"><div class="paper">${docHtml(p, o, true)}</div><aside class="side">${painelHoras(p, o, false)}</aside></div>`;
   }
+
+  /* ----- proposta comercial ----- */
+  function novaProposta(p) {
+    const m = S.modeloProposta;
+    const nome = p.cliente.nome || '';
+    p.proposta = {
+      titulo: [m.titulo || 'Proposta', p.nome, nome].filter(Boolean).join(' - '),
+      data: iso(Date.now()),
+      secoes: m.secoes.map((x) => ({ ...x, id: uid(), titulo: x.titulo.replace(/\{cliente\}/g, nome), html: (x.html || '').replace(/\{cliente\}/g, esc(nome)) })),
+    };
+  }
+
+  function tabelaOpcoes(p, on) {
+    const linhas = p
+      ? p.opcoes.map((o, k) => {
+        const O = `projetos.${S.projetos.indexOf(p)}.opcoes.${k}`; const c = calc(o, p.valores);
+        const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
+        return [`${letra(k)} - ${ed1(on, `${O}.nome`)}`, ed1(on, `${O}.resumo`, 'span', '', on ? '' : ''), ed1(on, `${O}.prazo`), fechado ? eur(+p.precoFinal) : rng(c.vMin, c.vMax, eur)];
+      })
+      : S.pacotes.map((k, i) => {
+        const fake = { etapas: k.modulos.flatMap((mid) => { const m = S.modulos.find((x) => x.id === mid); return m ? m.etapas.map((e) => ({ ...e, taxa: m.taxa })) : []; }) };
+        const c = calc(fake, S.settings);
+        return [`${letra(i)} - ${ed1(on, `pacotes.${i}.nome`)}`, ed1(on, `pacotes.${i}.resumo`), ed1(on, `pacotes.${i}.prazo`), rng(c.vMin, c.vMax, eur)];
+      });
+    return `<table class="prop__tabela"><thead><tr><th style="width:24%">OPÇÃO</th><th>O QUE INCLUI</th><th style="width:15%">PRAZO</th><th class="right" style="width:20%">INVESTIMENTO (SEM IVA)</th></tr></thead>
+      <tbody>${linhas.map((l) => `<tr><td><strong style="font-weight:500">${l[0]}</strong></td><td>${l[1]}</td><td>${l[2]}</td><td class="right num">${l[3]}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function propostaDoc(p, on) {
+    const base = p ? `projetos.${S.projetos.indexOf(p)}.proposta` : 'modeloProposta';
+    const prop = getAt(base);
+    const sec = prop.secoes.map((x, i) => `
+      <section class="prop__sec">
+        ${on ? `<div class="sec__tools no-print">
+          <button class="icon-btn" data-act="sec-mover" data-path="${base}.secoes" data-i="${i}" data-d="-1" title="Subir">↑</button>
+          <button class="icon-btn" data-act="sec-mover" data-path="${base}.secoes" data-i="${i}" data-d="1" title="Descer">↓</button>
+          <button class="icon-btn" data-act="sec-apagar" data-path="${base}.secoes" data-i="${i}" title="Apagar secção">✕</button></div>` : ''}
+        ${ed1(on, `${base}.secoes.${i}.titulo`, 'h2')}
+        ${x.tipo === 'orcamento' ? tabelaOpcoes(p, on) : ''}
+        ${edR(on, `${base}.secoes.${i}.html`)}
+      </section>`).join('');
+    return `<div class="doc prop">
+      ${cabecalho('PROPOSTA', [p ? dLong(prop.data || Date.now()) : '', `Validade ${S.settings.validade} dias`])}
+      ${ed1(on, `${base}.titulo`, 'h1', 'prop__titulo')}
+      ${p && p.cliente.nome ? `<p class="prop__cliente">${esc(p.cliente.nome)}${p.cliente.morada ? ' · ' + esc(p.cliente.morada) : ''}</p>` : ''}
+      ${sec}
+      ${on ? `<div class="row no-print" style="margin-top:24px"><button class="btn btn--ghost btn--sm" data-act="sec-add" data-path="${base}.secoes" data-tipo="texto">+ Secção</button>${prop.secoes.some((x) => x.tipo === 'orcamento') ? '' : `<button class="btn btn--ghost btn--sm" data-act="sec-add" data-path="${base}.secoes" data-tipo="orcamento">+ Orçamento</button>`}</div>` : ''}
+    </div>`;
+  }
+
+  function propostaView({ a }) {
+    const p = projeto(a);
+    if (!p) return '<p>Projeto não encontrado. <a href="#projetos">Voltar</a></p>';
+    if (!p.proposta) { novaProposta(p); save(); }
+    const o = opcaoVista(p);
+    return `
+      <a href="#projeto/${p.id}" class="back">← ${esc(p.nome)}</a>
+      <div class="head"><div><h1>Proposta comercial</h1></div>
+        <div class="row">${o ? `<a class="btn btn--ghost" href="#orcamento/${p.id}/${o.id}">Orçamento</a>` : ''}
+        <button class="btn" data-act="imprimir-proposta" data-p="${p.id}">Imprimir ou guardar PDF</button></div></div>
+      <div class="editor"><div class="paper">${propostaDoc(p, true)}</div>
+        <aside class="side">${barraTexto()}${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
+  }
+
+  function modeloView() {
+    return `
+      <a href="#base" class="back">← Base de orçamentos</a>
+      <div class="head"><div><h1>Modelo de proposta</h1></div></div>
+      <div class="editor"><div class="paper">${propostaDoc(null, true)}</div><aside class="side">${barraTexto()}</aside></div>`;
+  }
+
   const proxNumero = () => `${String(S.settings.proximoNumero).padStart(3, '0')}/${new Date().getFullYear()}`;
 
   /* ----- tempo ----- */
@@ -574,7 +713,7 @@
     const lista = S.projetos.filter((p) => p.estado !== 'perdido');
     const projSel = projeto(ui.tempoManual) || lista[0];
     return `
-      <div class="head"><div><h1>Tempo</h1><p>Tudo o que registaste, com o contador ou à mão.</p></div></div>
+      <div class="head"><div><h1>Tempo</h1></div></div>
       <div class="grid grid--2">
         <div class="card"><h2>Adicionar tempo à mão</h2>
           ${lista.length ? `<form class="form" data-form="registo">
@@ -606,7 +745,7 @@
   function base() {
     const s = S.settings;
     return `
-      <div class="head"><div><h1>Base de orçamentos</h1><p>Valores, módulos e pacotes que usas para orçamentar. A coluna "real" mostra a média dos projetos entregues.</p></div></div>
+      <div class="head"><div><h1>Base de orçamentos</h1></div></div>
       <div class="card"><h2>Valores base</h2>
         <div class="form">
           ${field('Valor/hora do projeto (€)', inp('settings.valorHora', 'num'))}
@@ -615,7 +754,6 @@
           ${field('IVA (%)', inp('settings.iva', 'pct'))}
           ${field('Validade do orçamento (dias)', inp('settings.validade', 'num'))}
         </div>
-        <p class="small muted" style="margin-top:10px">Os projetos já criados guardam os valores do momento em que foram criados.</p>
       </div>
 
       <div class="head" style="margin:32px 0 16px"><h2>Módulos</h2><button class="btn btn--ghost" data-act="add-modulo">+ Módulo</button></div>
@@ -640,7 +778,8 @@
         </div>`;
       }).join('') || '<p class="muted">Sem módulos.</p>'}</div>
 
-      <div class="head" style="margin:32px 0 16px"><div><h2>Pacotes</h2><p>Combinações de módulos que propões aos clientes (as opções A, B...).</p></div><button class="btn btn--ghost" data-act="add-pacote">+ Pacote</button></div>
+      <div class="head" style="margin:32px 0 16px"><h2>Modelo de proposta</h2><a class="btn btn--ghost" href="#modelo">Editar modelo</a></div>
+      <div class="head" style="margin:32px 0 16px"><h2>Pacotes</h2><button class="btn btn--ghost" data-act="add-pacote">+ Pacote</button></div>
       <div class="stack">${S.pacotes.map((k, i) => {
         const K = `pacotes.${i}`;
         const fake = { etapas: k.modulos.flatMap((mid) => { const m = S.modulos.find((x) => x.id === mid); return m ? m.etapas.map((e) => ({ ...e, taxa: m.taxa })) : []; }) };
@@ -650,6 +789,7 @@
             ${field('Nome', inp(`${K}.nome`))}
             ${field('Prazo', inp(`${K}.prazo`))}
             <div class="row" style="align-items:flex-end;justify-content:flex-end"><button class="btn btn--danger btn--sm" data-act="apagar-pacote" data-i="${i}">Apagar</button></div>
+            ${field('O que inclui (proposta)', area(`${K}.resumo`), 'full')}
           </div>
           <div class="row" style="margin-top:12px">${S.modulos.map((m) => `<label class="opt ${k.modulos.includes(m.id) ? 'is-on' : ''}"><input type="checkbox" data-pacote="${i}" data-mod="${m.id}" ${k.modulos.includes(m.id) ? 'checked' : ''}> ${esc(m.nome)}</label>`).join('')}</div>
           <p style="margin-top:12px"><strong style="font-weight:500">${rng(c.vMin, c.vMax, eur)}</strong> <span class="muted">sem IVA · ${rng(c.hMin, c.hMax, fh)} cobradas · ${rng(c.tMin, c.tMax, fh)} no total</span></p>
@@ -665,7 +805,7 @@
     const s = S.settings;
     return `
       <div class="head"><div><h1>Definições</h1></div></div>
-      <div class="card"><h2>Os teus dados</h2><p class="muted small" style="margin-top:4px">Aparecem no cabeçalho dos orçamentos.</p>
+      <div class="card"><h2>Os teus dados</h2>
         <div class="form" style="margin-top:12px">
           ${field('Nome', inp('settings.nome'))}
           ${field('NIF', inp('settings.nif'))}
@@ -691,7 +831,6 @@
         </div>
       </div>
       <div class="card" style="margin-top:16px"><h2>Cópia em ficheiro</h2>
-        <p class="muted" style="margin-top:6px">Opcional: o GitHub já guarda o histórico. Útil para teres uma cópia fora do GitHub.</p>
         <p class="small muted" style="margin-top:6px">Última cópia: ${s.ultimaCopia ? dLong(s.ultimaCopia) : 'nunca'}</p>
         <div class="row" style="margin-top:14px">
           <button class="btn" data-act="exportar">Exportar cópia (.json)</button>
@@ -717,7 +856,7 @@
       const m = S.modulos.find((x) => x.id === mid); if (!m) return;
       m.etapas.forEach((e) => etapas.push({ id: uid(), baseId: e.id, modulo: m.nome, taxa: m.taxa, nome: e.nome, descricao: e.descricao, min: e.min, max: e.max, cobrada: e.cobrada }));
     });
-    return { id: uid(), nome: k.nome, prazo: k.prazo, numero: '', data: '', etapas, linhas: k.linhas.map((l) => ({ ...l })) };
+    return { id: uid(), nome: k.nome, prazo: k.prazo, resumo: k.resumo || '', numero: '', data: '', etapas, linhas: k.linhas.map((l) => ({ ...l })) };
   }
   function comecar(projetoId, etapa, nota) {
     if (S.timer) pararTimer();
@@ -800,18 +939,65 @@
     'add-pacote': () => { S.pacotes.push({ id: uid(), nome: 'Novo pacote', prazo: '', modulos: [], linhas: [] }); save(); render(); },
     'apagar-pacote': (d) => { if (!confirm('Apagar este pacote?')) return; S.pacotes.splice(+d.i, 1); save(); render(); },
     'apagar-registo': (d) => { if (!confirm('Apagar este registo?')) return; S.registos = S.registos.filter((r) => r.id !== d.id); save(); render(); },
+    'sec-mover': (d) => { const arr = getAt(d.path); const i = +d.i, j = i + +d.d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; save(); render(); },
+    'sec-apagar': (d) => { if (!confirm('Apagar esta secção?')) return; getAt(d.path).splice(+d.i, 1); save(); render(); },
+    'sec-add': (d) => { getAt(d.path).push({ id: uid(), titulo: d.tipo === 'orcamento' ? 'Orçamento' : 'Nova secção', tipo: d.tipo, html: '' }); save(); render(); },
+    'imprimir-proposta': (d) => {
+      const p = projeto(d.p);
+      imprimir(propostaDoc(p, false), p.proposta.titulo);
+    },
     numerar: (d) => { const o = projeto(d.p).opcoes.find((x) => x.id === d.o); o.numero = proxNumero(); o.data = iso(Date.now()); S.settings.proximoNumero += 1; save(); render(); },
     imprimir: (d) => {
       const p = projeto(d.p); const o = p.opcoes.find((x) => x.id === d.o);
-      $('#print').innerHTML = docHtml(p, o);
-      document.body.classList.add('printing');
-      const prev = document.title; document.title = `Orçamento ${o.numero || ''} ${p.cliente.nome}`.replace(/\//g, '-').trim();
-      window.print();
-      document.title = prev; document.body.classList.remove('printing');
+      imprimir(docHtml(p, o), `Orçamento ${o.numero || ''} ${p.cliente.nome}`);
     },
   };
 
+  function imprimir(html, titulo) {
+    $('#print').innerHTML = html;
+    document.body.classList.add('printing');
+    const prev = document.title; document.title = titulo.replace(/\//g, '-').replace(/\s+/g, ' ').trim();
+    window.print();
+    document.title = prev; document.body.classList.remove('printing');
+    $('#print').innerHTML = '';
+  }
+
   /* ---------- eventos ---------- */
+  // edição direta nos documentos
+  let softT;
+  const saveSoft = () => { clearTimeout(softT); softT = setTimeout(save, 600); };
+  document.addEventListener('input', (e) => {
+    const el = e.target.closest && e.target.closest('[data-ce],[data-rt]'); if (!el) return;
+    if (el.dataset.ce) setAt(el.dataset.ce, el.innerText.replace(/\s*\n\s*/g, ' ').trim());
+    else setAt(el.dataset.rt, el.innerHTML);
+    saveSoft();
+  });
+  document.addEventListener('focusout', (e) => {
+    const el = e.target.closest && e.target.closest('[data-rt]'); if (!el) return;
+    const c = limpa(el.innerHTML);
+    setAt(el.dataset.rt, c);
+    if (c !== el.innerHTML) el.innerHTML = c;
+    clearTimeout(softT); save();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.dataset && e.target.dataset.ce) { e.preventDefault(); e.target.blur(); }
+  });
+  document.addEventListener('paste', (e) => {
+    const el = e.target.closest && e.target.closest('[contenteditable]'); if (!el) return;
+    e.preventDefault();
+    document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+  });
+  document.addEventListener('mousedown', (e) => {
+    const b = e.target.closest('[data-cmd]'); if (!b) return;
+    e.preventDefault();
+    const ativo = document.activeElement;
+    if (!ativo || !ativo.matches('[data-rt]')) return;
+    const c = b.dataset.cmd;
+    if (c === 'h3' || c === 'p') document.execCommand('formatBlock', false, c);
+    else document.execCommand(c);
+  });
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* sem suporte */ }
+
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
     if (a && a.tagName !== 'SELECT') { e.preventDefault(); acts[a.dataset.act]?.(a.dataset); return; }
