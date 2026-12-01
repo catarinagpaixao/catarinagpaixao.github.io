@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
-  <link rel="stylesheet" href="css/styles.css?v=8">
-  <link rel="stylesheet" href="css/demos.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/demos.css?v=6">
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -60,7 +60,7 @@
       <div class="section__inner hero">
         <p class="eyebrow" data-reveal>
           <svg class="eyebrow__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 8v9H8"/></svg>
-          Olá, sou a Catarina Paixão
+          Olá, eu sou a Catarina Paixão
         </p>
         <h1 class="hero__title" data-reveal>
           <span class="line">O teu website pode fazer</span>
@@ -141,89 +141,112 @@
               </p>
               <h2 class="title" data-reveal>Trabalho feito.<br><span class="muted-dark">Resultados reais.</span></h2>
             </div>
-            <div class="filters" role="group" aria-label="Filtrar projetos" data-reveal>
-              <button type="button" class="filter is-active" data-filter="todos" aria-pressed="true">Todos</button>
-              <button type="button" class="filter" data-filter="web" aria-pressed="false">Websites</button>
-              <button type="button" class="filter" data-filter="plat" aria-pressed="false">Plataformas</button>
+            <div class="slider__nav" data-reveal>
+              <div class="slider__tabs" role="tablist" aria-label="Escolher projeto">
+                <button type="button" class="slider__tab is-active" role="tab" id="tab-terracota" aria-controls="slide-terracota" aria-selected="true" data-slide="0">Terracota</button>
+                <button type="button" class="slider__tab" role="tab" id="tab-vicentina" aria-controls="slide-vicentina" aria-selected="false" data-slide="1">Vicentina</button>
+                <button type="button" class="slider__tab" role="tab" id="tab-drogaria" aria-controls="slide-drogaria" aria-selected="false" data-slide="2">Drogaria</button>
+              </div>
+              <div class="slider__arrows">
+                <button type="button" class="slider__arrow" data-dir="-1" aria-label="Projeto anterior"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+                <button type="button" class="slider__arrow" data-dir="1" aria-label="Projeto seguinte"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+              </div>
             </div>
           </div>
 
-          <div class="projects">
-            <a href="https://terracotahouse.pt/" class="project" data-kind="web" target="_blank" rel="noopener" data-reveal>
-              <img class="project__img" src="assets/projetos/terracota-site.jpg" alt="Página inicial do site da Terracota" loading="lazy">
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Website</span>
-                  <h3>Terracota House</h3>
-                  <p>Site de um Alojamento local no Algarve, com reservas diretas.</p>
-                  <span class="project__link">↔ Ligado à plataforma de gestão</span>
+          <div class="slider" data-reveal>
+            <div class="slider__viewport">
+              <div class="slider__track">
+                <div class="slide" id="slide-terracota" role="tabpanel" aria-labelledby="tab-terracota" data-brand="terracota">
+                  <div class="projects">
+                <a href="https://terracotahouse.pt/" class="project" target="_blank" rel="noopener">
+                  <img class="project__img" src="assets/projetos/terracota-site.jpg" alt="Página inicial do site da Terracota" loading="lazy">
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Website</span>
+                      <h3>Terracota House</h3>
+                      <p>Site de um Alojamento local no Algarve, com reservas diretas.</p>
+                      <span class="project__link">↔ Ligado à plataforma de gestão</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
+                  </div>
+                </a>
+                <a href="#demo-terracota" class="project project--demo" data-demo="terracota">
+                  <img class="project__img" src="assets/projetos/terracota-plataforma.jpg" alt="Painel da plataforma de gestão da Terracota, com dados fictícios" loading="lazy">
+                  <span class="project__demo">Experimentar demo</span>
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Plataforma de gestão</span>
+                      <h3>Terracota House</h3>
+                      <p>Reservas, preços, pagamentos e tarefas da equipa num só sítio.</p>
+                      <span class="project__link">↔ Ligada ao website</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
+                  </div>
+                </a>
+                  </div>
                 </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
-              </div>
-            </a>
-            <a href="#demo-terracota" class="project project--demo" data-kind="plat" data-demo="terracota" data-reveal>
-              <img class="project__img" src="assets/projetos/terracota-plataforma.jpg" alt="Painel da plataforma de gestão da Terracota, com dados fictícios" loading="lazy">
-              <span class="project__demo">Experimentar demo</span>
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Plataforma de gestão</span>
-                  <h3>Terracota House</h3>
-                  <p>Reservas, preços, pagamentos e tarefas da equipa num só sítio.</p>
-                  <span class="project__link">↔ Ligada ao website</span>
+                <div class="slide" id="slide-vicentina" role="tabpanel" aria-labelledby="tab-vicentina" data-brand="vicentina">
+                  <div class="projects">
+                <a href="https://vicentinaquadtours.pt/" class="project" target="_blank" rel="noopener">
+                  <img class="project__img" src="assets/projetos/vicentina-site.jpg" alt="Página inicial do site da Vicentina Quad Tours" loading="lazy">
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Website</span>
+                      <h3>Vicentina Quad Tours</h3>
+                      <p>Passeios de moto 4 na Costa Vicentina, com reservas online.</p>
+                      <span class="project__link">↔ Ligado à plataforma de gestão</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
+                  </div>
+                </a>
+                <a href="#demo-vicentina" class="project project--demo" data-demo="vicentina">
+                  <img class="project__img" src="assets/projetos/vicentina-plataforma.jpg" alt="Painel da plataforma de gestão da Vicentina Quad Tours, com dados fictícios" loading="lazy">
+                  <span class="project__demo">Experimentar demo</span>
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Plataforma de gestão</span>
+                      <h3>Vicentina Quad Tours</h3>
+                      <p>Reservas, lugares por horário e textos do site num só sítio.</p>
+                      <span class="project__link">↔ Ligada ao website</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
+                  </div>
+                </a>
+                  </div>
                 </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
-              </div>
-            </a>
-            <a href="https://drogariapaixao.pt/" class="project" data-kind="web" target="_blank" rel="noopener" data-reveal>
-              <img class="project__img" src="assets/projetos/drogaria-site.jpg" alt="Página inicial do site da Drogaria Paixão" loading="lazy">
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Website</span>
-                  <h3>Drogaria Paixão</h3>
-                  <p>Catálogo de artigos, destaques do mês e horário da loja.</p>
-                  <span class="project__link">↔ Ligado à plataforma de gestão</span>
+                <div class="slide" id="slide-drogaria" role="tabpanel" aria-labelledby="tab-drogaria" data-brand="drogaria">
+                  <div class="projects">
+                <a href="https://drogariapaixao.pt/" class="project" target="_blank" rel="noopener">
+                  <img class="project__img" src="assets/projetos/drogaria-site.jpg" alt="Página inicial do site da Drogaria Paixão" loading="lazy">
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Website</span>
+                      <h3>Drogaria Paixão</h3>
+                      <p>Catálogo de artigos, destaques do mês e horário da loja.</p>
+                      <span class="project__link">↔ Ligado à plataforma de gestão</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
+                  </div>
+                </a>
+                <a href="#demo-drogaria" class="project project--demo" data-demo="drogaria">
+                  <img class="project__img" src="assets/projetos/drogaria-plataforma.jpg" alt="Painel da plataforma de gestão da Drogaria Paixão, com dados fictícios" loading="lazy">
+                  <span class="project__demo">Experimentar demo</span>
+                  <div class="project__info">
+                    <div>
+                      <span class="project__tag">Plataforma de gestão</span>
+                      <h3>Drogaria Paixão</h3>
+                      <p>Artigos, promoções e horário da loja, geridos pelos donos.</p>
+                      <span class="project__link">↔ Ligada ao website</span>
+                    </div>
+                    <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
+                  </div>
+                </a>
+                  </div>
                 </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
               </div>
-            </a>
-            <a href="#demo-drogaria" class="project project--demo" data-kind="plat" data-demo="drogaria" data-reveal>
-              <img class="project__img" src="assets/projetos/drogaria-plataforma.jpg" alt="Painel da plataforma de gestão da Drogaria Paixão, com dados fictícios" loading="lazy">
-              <span class="project__demo">Experimentar demo</span>
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Plataforma de gestão</span>
-                  <h3>Drogaria Paixão</h3>
-                  <p>Artigos, promoções e horário da loja, geridos pelos donos.</p>
-                  <span class="project__link">↔ Ligada ao website</span>
-                </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
-              </div>
-            </a>
-            <a href="https://vicentinaquadtours.pt/" class="project" data-kind="web" target="_blank" rel="noopener" data-reveal>
-              <img class="project__img" src="assets/projetos/vicentina-site.jpg" alt="Página inicial do site da Vicentina Quad Tours" loading="lazy">
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Website</span>
-                  <h3>Vicentina Quad Tours</h3>
-                  <p>Passeios de moto 4 na Costa Vicentina, com reservas online.</p>
-                  <span class="project__link">↔ Ligado à plataforma de gestão</span>
-                </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></span>
-              </div>
-            </a>
-            <a href="#demo-vicentina" class="project project--demo" data-kind="plat" data-demo="vicentina" data-reveal>
-              <img class="project__img" src="assets/projetos/vicentina-plataforma.jpg" alt="Painel da plataforma de gestão da Vicentina Quad Tours, com dados fictícios" loading="lazy">
-              <span class="project__demo">Experimentar demo</span>
-              <div class="project__info">
-                <div>
-                  <span class="project__tag">Plataforma de gestão</span>
-                  <h3>Vicentina Quad Tours</h3>
-                  <p>Reservas, lugares por horário e textos do site num só sítio.</p>
-                  <span class="project__link">↔ Ligada ao website</span>
-                </div>
-                <span class="project__go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></span>
-              </div>
-            </a>          </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -353,7 +376,7 @@
     <div class="demo__toast" role="status" aria-live="polite"></div>
   </dialog>
 
-  <script src="js/main.js?v=3"></script>
+  <script src="js/main.js?v=4"></script>
   <script src="js/demos.js?v=3"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@
     navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === '#' + id));
 
     body.classList.toggle('on-dark', section.dataset.theme === 'dark');
+    if (typeof applyBrand === 'function') applyBrand();
 
     updateCounter(index, prev);
 
@@ -102,32 +103,79 @@
   window.addEventListener('resize', onScroll);
   onScroll();
 
-  const filters = Array.from(document.querySelectorAll('.filter'));
-  const projects = Array.from(document.querySelectorAll('.project'));
+  const slider = document.querySelector('.slider');
+  const track = document.querySelector('.slider__track');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const tabs = Array.from(document.querySelectorAll('.slider__tab'));
+  const projectsSection = document.getElementById('projetos');
+  let current = 0;
 
-  filters.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const kind = btn.dataset.filter;
-      filters.forEach((b) => {
-        const on = b === btn;
-        b.classList.toggle('is-active', on);
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
-      let n = 0;
-      projects.forEach((p) => {
-        const show = kind === 'todos' || p.dataset.kind === kind;
-        p.classList.toggle('is-hidden', !show);
-        if (p.dataset.wide === undefined && p.classList.contains('project--wide')) p.dataset.wide = '1';
-        if (p.dataset.wide) p.classList.toggle('project--wide', kind === 'todos');
-        p.classList.remove('is-flip');
-        if (show && !reduceMotion) {
-          p.style.setProperty('--fi', n++);
-          void p.offsetWidth;
-          p.classList.add('is-flip');
-        }
-      });
+  function applyBrand() {
+    const onProjects = projectsSection && projectsSection.classList.contains('is-active');
+    if (onProjects && slides[current]) root.dataset.brand = slides[current].dataset.brand;
+    else delete root.dataset.brand;
+  }
+
+  function goTo(i) {
+    if (!slides.length) return;
+    current = (i + slides.length) % slides.length;
+    track.style.transform = 'translate3d(' + (-current * 100) + '%, 0, 0)';
+    slides.forEach((s, n) => {
+      const on = n === current;
+      s.classList.toggle('is-current', on);
+      s.inert = !on;
+      s.setAttribute('aria-hidden', on ? 'false' : 'true');
     });
-  });
+    tabs.forEach((t, n) => {
+      const on = n === current;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    applyBrand();
+  }
+
+  if (slider) {
+    tabs.forEach((t) => t.addEventListener('click', () => goTo(Number(t.dataset.slide))));
+    document.querySelectorAll('.slider__arrow').forEach((b) => {
+      b.addEventListener('click', () => goTo(current + Number(b.dataset.dir)));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!projectsSection.classList.contains('is-active')) return;
+      if (document.documentElement.classList.contains('demo-open')) return;
+      if (e.target.closest && e.target.closest('input, textarea')) return;
+      if (e.key === 'ArrowRight') { goTo(current + 1); if (tabs.includes(document.activeElement)) tabs[current].focus(); }
+      if (e.key === 'ArrowLeft') { goTo(current - 1); if (tabs.includes(document.activeElement)) tabs[current].focus(); }
+    });
+
+    const viewport = slider.querySelector('.slider__viewport');
+    let startX = 0, startY = 0, dx = 0, dragging = false, moved = false;
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; moved = false;
+    });
+    viewport.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - startY)) {
+        moved = true; slider.classList.add('is-dragging');
+      }
+      if (moved) track.style.transform = 'translate3d(calc(' + (-current * 100) + '% + ' + dx + 'px), 0, 0)';
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      slider.classList.remove('is-dragging');
+      if (moved && Math.abs(dx) > 50) goTo(current + (dx < 0 ? 1 : -1));
+      else goTo(current);
+    };
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    viewport.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+
+    goTo(0);
+  }
 
   const qas = Array.from(document.querySelectorAll('.qa'));
   qas.forEach((qa) => {
