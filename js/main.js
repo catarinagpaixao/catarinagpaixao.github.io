@@ -33,7 +33,6 @@
     navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === '#' + id));
 
     body.classList.toggle('on-dark', section.dataset.theme === 'dark');
-    body.classList.toggle('is-tinted', index % 2 === 1 && section.dataset.theme !== 'dark');
 
     updateCounter(index, prev);
 
