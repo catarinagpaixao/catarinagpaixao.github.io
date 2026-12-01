@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0E0E0E"/><text x="32" y="43" text-anchor="middle" font-family="Jost, Helvetica, Arial, sans-serif" font-weight="500" font-size="24" fill="#C9A45C">CP</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0E0E0E"/><g fill="none" stroke="#C9A45C" stroke-width="4.6"><path d="M30.2 24.2A11 11 0 1 0 30.2 39.8"/><path d="M37.5 44V20.3h6.2a6.9 6.9 0 0 1 0 13.8h-6.2"/></g></svg>
