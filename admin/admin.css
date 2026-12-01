@@ -243,6 +243,7 @@ p.ce:empty, h1.ce:empty, h2.ce:empty { min-height: 1.3em; background: #F7F1E6; }
 .prop__tabela { margin-bottom: 12px; }
 .prop__tabela th { color: var(--gold-deep); font-size: 10.5px; }
 .prop__tabela td { vertical-align: top; }
+.riscado { text-decoration: line-through; color: var(--text-2); }
 .sec__tools { position: absolute; right: -8px; top: -6px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; background: #fff; border-radius: 8px; }
 .prop__sec:hover .sec__tools, .prop__sec:focus-within .sec__tools { opacity: 1; }
 

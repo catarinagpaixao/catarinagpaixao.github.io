@@ -177,7 +177,7 @@
     const v = getAt(path);
     if (type === 'bool') return `<input type="checkbox" ${attrs(path, type)} ${v ? 'checked' : ''} ${extra}>`;
     if (type === 'num' || type === 'numnull') return `<input type="number" step="any" min="0" ${attrs(path, type)} value="${v ?? ''}" ${extra}>`;
-    if (type === 'pct') return `<input type="number" step="any" min="0" ${attrs(path, type)} value="${v == null ? '' : round(v * 100)}" ${extra}>`;
+    if (type === 'pct' || type === 'pctnull') return `<input type="number" step="any" min="0" ${attrs(path, type)} value="${v == null ? '' : round(v * 100)}" ${extra}>`;
     return `<input type="${type === 'date' ? 'date' : 'text'}" ${attrs(path, 'text')} value="${esc(v)}" ${extra}>`;
   }
   const area = (path, extra = '') => `<textarea ${attrs(path, 'text')} ${extra}>${esc(getAt(path))}</textarea>`;
@@ -202,8 +202,15 @@
         r.vMin += (+e.min || 0) * t; r.vMax += (+e.max || 0) * t;
       }
     }
+    // desconto da opção: igual no orçamento e na proposta, e entra em todas as contas
+    r.desc = Math.min(Math.max(+o.desconto || 0, 0), 1);
+    r.bMin = r.vMin; r.bMax = r.vMax;
+    r.vMin *= 1 - r.desc; r.vMax *= 1 - r.desc;
     return r;
   }
+  // IVA vazio (NA) ou 0: o preço é final e não se fala em IVA
+  const temIva = (v) => !!(v && +v.iva);
+  const sIva = (v, txt = ' (s/ IVA)') => (temIva(v) ? txt : '');
   const preco = (p) => {
     if (p.precoFinal != null && p.precoFinal !== '') return { min: +p.precoFinal, max: +p.precoFinal, mid: +p.precoFinal, fechado: true };
     const c = calc(opcaoAtiva(p), p.valores);
@@ -352,7 +359,7 @@
       <div class="grid grid--4">
         <div class="card"><div class="kpi__label">Horas esta semana</div><div class="kpi__value">${fh(semana)}</div></div>
         <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${propostas.length} proposta${propostas.length === 1 ? '' : 's'} em aberto</div></div>
-        <div class="card"><div class="kpi__label">Por receber (sem IVA)</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
+        <div class="card"><div class="kpi__label">Por receber${S.projetos.some((p) => temIva(p.valores)) ? ' (sem IVA)' : ''}</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
         <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues, a orçar a ${eur(S.settings.valorHora)}</div></div>
       </div>
       <div class="grid grid--2" style="margin-top:16px">
@@ -383,7 +390,7 @@
       <div class="options" style="margin-bottom:16px">${filtros.map(([v, l]) => `<button class="opt ${ui.filtro === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="card table-wrap">
         ${lista.length ? `<table>
-          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço (s/ IVA)</th><th class="right">€/h real</th></tr></thead>
+          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th></tr></thead>
           <tbody>${lista.map((p) => {
             const c = calc(opcaoAtiva(p), p.valores); const real = horasReais(p.id); const pr = preco(p);
             return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
@@ -447,7 +454,7 @@
       <div class="grid grid--4" style="margin-bottom:16px">
         <div class="card"><div class="kpi__label">Horas reais</div><div class="kpi__value">${fh(real)}</div><div class="kpi__sub">Orçado: ${rng(c.tMin, c.tMax, fh)}</div></div>
         <div class="card"><div class="kpi__label">Desvio</div><div class="kpi__value" style="font-size:18px;margin-top:10px">${desvio(real, c.tMin, c.tMax)}</div></div>
-        <div class="card"><div class="kpi__label">Preço ${pr.fechado ? 'fechado' : 'orçado'} (s/ IVA)</div><div class="kpi__value" style="font-size:${pr.min === pr.max ? 28 : 21}px">${rng(pr.min, pr.max, eur)}</div></div>
+        <div class="card"><div class="kpi__label">Preço ${pr.fechado ? 'fechado' : 'orçado'}${sIva(p.valores)}</div><div class="kpi__value" style="font-size:${pr.min === pr.max ? 28 : 21}px">${rng(pr.min, pr.max, eur)}</div></div>
         <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${real ? eur(pr.mid / real) : '-'}</div><div class="kpi__sub">Orçado a ${eur(p.valores.valorHora)}/h</div></div>
       </div>
 
@@ -464,10 +471,10 @@
         </div>
         <div class="card"><h2>Adjudicação e pagamentos</h2>
           <div class="form">
-            ${field('Preço final fechado (s/ IVA)', inp(`${P}.precoFinal`, 'numnull', 'placeholder="Por fechar"'))}
+            ${field(`Preço final fechado${sIva(p.valores)}`, inp(`${P}.precoFinal`, 'numnull', 'placeholder="Por fechar"'))}
             ${field('Valor/hora deste projeto', inp(`${P}.valores.valorHora`, 'num'))}
             ${field('Adjudicação (%)', inp(`${P}.valores.adjudicacao`, 'pct'))}
-            ${field('IVA (%)', inp(`${P}.valores.iva`, 'pct'))}
+            ${field('IVA (%)', inp(`${P}.valores.iva`, 'pctnull', 'placeholder="NA"'))}
           </div>
           <table style="margin-top:16px"><tbody>
             <tr><td class="w-xs">${inp(`${P}.pagamentos.adjudicacao`, 'bool')}</td><td>Adjudicação (${round(pct * 100)}%)</td><td class="right num">${rng(pr.min * pct, pr.max * pct, eur)}</td></tr>
@@ -520,7 +527,7 @@
   }
 
   function docHtml(p, o, on = false) {
-    const s = S.settings; const c = calc(o, p.valores); const iva = p.valores.iva;
+    const s = S.settings; const c = calc(o, p.valores); const iva = +p.valores.iva || 0;
     const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
     const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
     const min = fechado ? +p.precoFinal : c.vMin, max = fechado ? +p.precoFinal : c.vMax;
@@ -536,8 +543,10 @@
         <tbody>${o.linhas.map((l, k) => `<tr><td>${String(k + 1).padStart(2, '0')}</td><td>${ed1(on, `${O}.linhas.${k}.servico`)}</td><td>${ed1(on, `${O}.linhas.${k}.descricao`)}</td>${on ? `<td class="no-print"><button class="icon-btn" data-act="apagar-linha" data-path="${O}.linhas" data-i="${k}" title="Apagar linha">✕</button></td>` : ''}</tr>`).join('')}</tbody></table>
       ${on ? `<button class="btn btn--ghost btn--sm no-print" style="margin-top:8px" data-act="add-linha" data-path="${O}.linhas">+ Linha</button>` : ''}
       <table class="doc__totals"><tbody>
-        <tr><td>Subtotal</td><td class="right num">${rng(min, max, eur)}</td></tr>
-        <tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(min * iva, max * iva, eur)}</td></tr>
+        ${!fechado && c.desc ? `<tr><td>Subtotal</td><td class="right num">${rng(c.bMin, c.bMax, eur)}</td></tr>
+        <tr><td>Desconto (${round(c.desc * 100)}%)</td><td class="right num">${rng(c.bMin - c.vMin, c.bMax - c.vMax, eur)}</td></tr>
+        ${iva ? `<tr><td>Subtotal com desconto</td><td class="right num">${rng(min, max, eur)}</td></tr>` : ''}` : (iva ? `<tr><td>Subtotal</td><td class="right num">${rng(min, max, eur)}</td></tr>` : '')}
+        ${iva ? `<tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(min * iva, max * iva, eur)}</td></tr>` : ''}
         <tr><td>Total</td><td class="right num">${rng(min * (1 + iva), max * (1 + iva), eur)}</td></tr>
       </tbody></table>
       <div class="doc__cond"><div class="doc__label">CONDIÇÕES</div>${ed1(on, `${O}.condicoes`, 'p', '', condPadrao)}</div>
@@ -550,7 +559,7 @@
   // painel lateral: horas e preço de uma opção, editáveis
   function painelHoras(p, o, comSeletor) {
     const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
-    const c = calc(o, p.valores); const iva = p.valores.iva;
+    const c = calc(o, p.valores); const iva = +p.valores.iva || 0;
     let mod = null;
     const linhas = o.etapas.map((e, k) => {
       const cab = e.modulo !== mod ? `<tr class="mod-row"><td colspan="4">${esc((mod = e.modulo) || 'Outras etapas')}</td></tr>` : '';
@@ -563,8 +572,10 @@
       <table class="compact" style="margin-top:12px"><tbody>
         <tr><td>Horas cobradas</td><td class="right num">${rng(c.hMin, c.hMax, fh)}</td></tr>
         <tr><td>Valor/hora</td><td class="right num">${eur(p.valores.valorHora)}</td></tr>
-        <tr><td>Sem IVA</td><td class="right num">${rng(c.vMin, c.vMax, eur)}</td></tr>
-        <tr><td><strong>Com IVA</strong></td><td class="right num"><strong>${rng(c.vMin * (1 + iva), c.vMax * (1 + iva), eur)}</strong></td></tr>
+        ${c.desc ? `<tr><td>Subtotal</td><td class="right num">${rng(c.bMin, c.bMax, eur)}</td></tr>` : ''}
+        <tr><td>Desconto (%)</td><td class="right num" style="width:80px">${inp(`${O}.desconto`, 'pct')}</td></tr>
+        ${iva ? `<tr><td>Sem IVA</td><td class="right num">${rng(c.vMin, c.vMax, eur)}</td></tr>
+        <tr><td><strong>Com IVA</strong></td><td class="right num"><strong>${rng(c.vMin * (1 + iva), c.vMax * (1 + iva), eur)}</strong></td></tr>` : `<tr><td><strong>Total</strong></td><td class="right num"><strong>${rng(c.vMin, c.vMax, eur)}</strong></td></tr>`}
       </tbody></table></div>`;
   }
 
@@ -606,14 +617,14 @@
       ? p.opcoes.map((o, k) => {
         const O = `projetos.${S.projetos.indexOf(p)}.opcoes.${k}`; const c = calc(o, p.valores);
         const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
-        return [`${letra(k)} - ${ed1(on, `${O}.nome`)}`, ed1(on, `${O}.resumo`, 'span', '', on ? '' : ''), ed1(on, `${O}.prazo`), fechado ? eur(+p.precoFinal) : rng(c.vMin, c.vMax, eur)];
+        return [`${letra(k)} - ${ed1(on, `${O}.nome`)}`, ed1(on, `${O}.resumo`, 'span', '', on ? '' : ''), ed1(on, `${O}.prazo`), fechado ? eur(+p.precoFinal) : c.desc ? `<span class="riscado">${rng(c.bMin, c.bMax, eur)}</span><br>${rng(c.vMin, c.vMax, eur)}<br><span class="small">Desconto de ${round(c.desc * 100)}%</span>` : rng(c.vMin, c.vMax, eur)];
       })
       : S.pacotes.map((k, i) => {
         const fake = { etapas: k.modulos.flatMap((mid) => { const m = S.modulos.find((x) => x.id === mid); return m ? m.etapas.map((e) => ({ ...e, taxa: m.taxa })) : []; }) };
         const c = calc(fake, S.settings);
         return [`${letra(i)} - ${ed1(on, `pacotes.${i}.nome`)}`, ed1(on, `pacotes.${i}.resumo`), ed1(on, `pacotes.${i}.prazo`), rng(c.vMin, c.vMax, eur)];
       });
-    return `<table class="prop__tabela"><thead><tr><th style="width:24%">OPÇÃO</th><th>O QUE INCLUI</th><th style="width:15%">PRAZO</th><th class="right" style="width:20%">INVESTIMENTO (SEM IVA)</th></tr></thead>
+    return `<table class="prop__tabela"><thead><tr><th style="width:24%">OPÇÃO</th><th>O QUE INCLUI</th><th style="width:15%">PRAZO</th><th class="right" style="width:20%">INVESTIMENTO${(p ? temIva(p.valores) : temIva(S.settings)) ? ' (SEM IVA)' : ''}</th></tr></thead>
       <tbody>${linhas.map((l) => `<tr><td><strong style="font-weight:500">${l[0]}</strong></td><td>${l[1]}</td><td>${l[2]}</td><td class="right num">${l[3]}</td></tr>`).join('')}</tbody></table>`;
   }
 
@@ -728,7 +739,7 @@
           ${field('Valor/hora do projeto (€)', inp('settings.valorHora', 'num'))}
           ${field('Valor/hora do serviço pontual (€)', inp('settings.valorHoraPontual', 'num'))}
           ${field('Pagamento na adjudicação (%)', inp('settings.adjudicacao', 'pct'))}
-          ${field('IVA (%)', inp('settings.iva', 'pct'))}
+          ${field('IVA (%)', inp('settings.iva', 'pctnull', 'placeholder="NA"'))}
           ${field('Validade do orçamento (dias)', inp('settings.validade', 'num'))}
         </div>
       </div>
@@ -769,7 +780,7 @@
             ${field('O que inclui (proposta)', area(`${K}.resumo`), 'full')}
           </div>
           <div class="row" style="margin-top:12px">${S.modulos.map((m) => `<label class="opt ${k.modulos.includes(m.id) ? 'is-on' : ''}"><input type="checkbox" data-pacote="${i}" data-mod="${m.id}" ${k.modulos.includes(m.id) ? 'checked' : ''}> ${esc(m.nome)}</label>`).join('')}</div>
-          <p style="margin-top:12px"><strong style="font-weight:500">${rng(c.vMin, c.vMax, eur)}</strong> <span class="muted">sem IVA · ${rng(c.hMin, c.hMax, fh)} cobradas · ${rng(c.tMin, c.tMax, fh)} no total</span></p>
+          <p style="margin-top:12px"><strong style="font-weight:500">${rng(c.vMin, c.vMax, eur)}</strong> <span class="muted">${temIva(s) ? 'sem IVA · ' : ''}${rng(c.hMin, c.hMax, fh)} cobradas · ${rng(c.tMin, c.tMax, fh)} no total</span></p>
           <h3 style="margin-top:16px">Linhas do documento</h3>
           <table style="margin-top:6px"><tbody>${k.linhas.map((l, j) => `<tr><td style="width:30%">${inp(`${K}.linhas.${j}.servico`)}</td><td>${inp(`${K}.linhas.${j}.descricao`)}</td><td class="w-xs"><button class="icon-btn" data-act="apagar-linha" data-path="${K}.linhas" data-i="${j}" title="Apagar linha">✕</button></td></tr>`).join('')}</tbody></table>
           <button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="add-linha" data-path="${K}.linhas">+ Linha</button>
@@ -990,6 +1001,7 @@
       else if (t === 'num') v = parseFloat(el.value) || 0;
       else if (t === 'numnull') v = el.value === '' ? null : parseFloat(el.value) || 0;
       else if (t === 'pct') v = (parseFloat(el.value) || 0) / 100;
+      else if (t === 'pctnull') v = el.value === '' ? null : (parseFloat(el.value) || 0) / 100;
       else v = el.value;
       setAt(el.dataset.set, v); save(); rerender(); return;
     }
