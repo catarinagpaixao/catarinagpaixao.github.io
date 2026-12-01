@@ -53,6 +53,15 @@ a { color: inherit; }
 .sync-banner[hidden] { display: none; }
 .sync-banner span { flex: 1; min-width: 220px; }
 
+/* entrada */
+body.locked .tabs, body.locked .timer, body.locked .sync, body.locked .sync-banner { display: none; }
+.gate { max-width: 440px; margin: 8vh auto 0; display: grid; gap: 14px; }
+.gate h1 { margin-bottom: 4px; }
+.gate .btn { justify-content: center; }
+.gate__err { color: var(--bad); font-size: 14px; }
+.link { border: 0; background: none; color: var(--text-2); font-size: 13px; cursor: pointer; text-decoration: underline; justify-self: center; }
+.sync--off { display: none; }
+
 /* contador */
 .timer {
   position: sticky; top: 60px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;

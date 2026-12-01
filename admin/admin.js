@@ -51,15 +51,44 @@
     };
   }
   function normalize(d) { const b = blank(); return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } }; }
-  function load() {
-    try { const raw = localStorage.getItem(KEY); return raw ? normalize(JSON.parse(raw)) : blank(); } catch { return blank(); }
+  let S = blank();
+  const save = () => { persistLocal(); schedulePush(); };
+
+  /* ---------- login: palavra-passe que encripta o token e a cópia local ---------- */
+  const AUTHKEY = 'cp-admin-auth', SESSKEY = 'cp-admin-sessao';
+  const te = new TextEncoder(), td = new TextDecoder();
+  const bytesB64 = (buf) => { const u = new Uint8Array(buf); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(bin); };
+  const b64bytes = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+  let K = null; // chave AES, só em memória (e na sessão deste separador)
+  async function deriveKey(pw, salt) {
+    const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
   }
-  let S = load();
-  const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); schedulePush(); };
+  async function encrypt(key, str) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv: bytesB64(iv), ct: bytesB64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(str))) };
+  }
+  const decrypt = async (key, o) => td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64bytes(o.iv) }, key, b64bytes(o.ct)));
+  const getAuth = () => { try { return JSON.parse(localStorage.getItem(AUTHKEY)); } catch { return null; } };
+  async function guardarAuth(key, salt, repo, path, token) {
+    localStorage.setItem(AUTHKEY, JSON.stringify({ repo, path, salt: bytesB64(salt), ...(await encrypt(key, JSON.stringify({ token }))) }));
+    sessionStorage.setItem(SESSKEY, bytesB64(await crypto.subtle.exportKey('raw', key)));
+  }
+  let localQ = Promise.resolve();
+  function persistLocal() {
+    if (!K) return;
+    const snap = JSON.stringify({ data: S, sha: ghSha, pendente: dirty || !!pushT || ghStatus === 'erro' || ghStatus === 'saving' });
+    const key = K;
+    localQ = localQ.then(async () => localStorage.setItem(KEY, JSON.stringify(await encrypt(key, snap)))).catch(() => {});
+  }
+  async function lerCache() {
+    try { const raw = JSON.parse(localStorage.getItem(KEY)); return raw?.ct ? JSON.parse(await decrypt(K, raw)) : null; } catch { return null; }
+  }
 
   /* ---------- guardar online: ficheiro JSON num repositório privado do GitHub ---------- */
   const GHKEY = 'cp-admin-gh';
-  let gh = (() => { try { return JSON.parse(localStorage.getItem(GHKEY)); } catch { return null; } })();
+  let gh = null; // { repo, path, token } só em memória depois do login
+  localStorage.removeItem(GHKEY); // versão antiga guardava o token sem encriptação
   let ghSha = null, ghStatus = 'off', ghErr = '', pushT = null, inFlight = false, dirty = false;
   const ghOn = () => !!(gh && gh.repo && gh.token);
   const b64enc = (str) => { let bin = ''; new TextEncoder().encode(str).forEach((x) => { bin += String.fromCharCode(x); }); return btoa(bin); };
@@ -86,8 +115,8 @@
     try {
       const res = await ghGet();
       if (!res) { ghSha = null; setSync('ok'); return; }
-      if (res.sha !== ghSha) { ghSha = res.sha; S = res.data; localStorage.setItem(KEY, JSON.stringify(S)); render(); }
-      setSync('ok');
+      if (res.sha !== ghSha) { ghSha = res.sha; S = res.data; render(); }
+      setSync('ok'); persistLocal();
     } catch (e) { setSync('erro', e.message); }
   }
   function schedulePush() {
@@ -106,7 +135,7 @@
       if (r.status === 409 || r.status === 422) { setSync('conflito'); return; }
       if (!r.ok) throw new Error(r.status === 401 ? 'Token inválido ou expirado' : `Erro ${r.status} do GitHub`);
       ghSha = (await r.json()).content.sha;
-      setSync(dirty ? 'saving' : 'ok');
+      setSync(dirty ? 'saving' : 'ok'); persistLocal();
     } catch (e) { setSync('erro', e.message); dirty = true; } finally {
       inFlight = false;
       if (dirty && ghStatus === 'saving') ghPush();
@@ -115,7 +144,7 @@
   function setSync(st, err = '') {
     ghStatus = st; ghErr = err;
     const el = document.getElementById('sync'); if (!el) return;
-    const txt = { off: 'Só neste browser', loading: 'A carregar…', saving: 'A guardar…', ok: 'Guardado online', erro: 'Erro ao guardar', conflito: 'Alterado noutro computador' }[st];
+    const txt = { off: '', loading: 'A carregar…', saving: 'A guardar…', ok: 'Guardado online', erro: 'Sem ligação ao GitHub', conflito: 'Alterado noutro computador' }[st];
     el.className = `sync sync--${st}`;
     el.innerHTML = `<i></i>${txt}`;
     el.title = err || '';
@@ -124,7 +153,7 @@
       banner.hidden = !(st === 'conflito' || st === 'erro');
       banner.innerHTML = st === 'conflito'
         ? `<span>Os dados online foram alterados noutro computador desde que abriste esta página.</span><button class="btn btn--sm" data-act="gh-usar-online">Usar os dados online</button><button class="btn btn--ghost btn--sm" data-act="gh-manter">Manter os deste computador</button>`
-        : `<span>Não foi possível guardar online: ${esc(err)}. As alterações estão guardadas neste browser.</span><button class="btn btn--sm" data-act="gh-tentar">Tentar outra vez</button>`;
+        : `<span>Problema na ligação ao GitHub: ${esc(err)}. As alterações ficam guardadas neste browser (encriptadas) até a ligação voltar.</span><button class="btn btn--sm" data-act="gh-tentar">Tentar outra vez</button>`;
     }
   }
   const hasData = () => S.modulos.length || S.projetos.length || S.registos.length;
@@ -220,6 +249,7 @@
   }
 
   function render() {
+    if (document.body.classList.contains('locked') || !gh) return;
     const r = route();
     document.querySelectorAll('[data-tab]').forEach((t) => {
       const map = { projeto: 'projetos', orcamento: 'projetos' };
@@ -283,8 +313,8 @@
     if (!hasData()) {
       return `<div class="card empty">
         <h2>Ainda não há dados neste browser</h2>
-        <p>Se já guardas os dados no GitHub, liga-te em Definições. Senão, importa o ficheiro com a tua base de orçamentos ou começa do zero.</p>
-        <div class="row"><a class="btn btn--gold" href="#definicoes">Ligar ao GitHub</a><button class="btn btn--ghost" data-act="importar">Importar ficheiro</button><button class="btn btn--ghost" data-act="zero">Começar do zero</button></div>
+        <p>Importa um ficheiro com a tua base de orçamentos ou começa do zero.</p>
+        <div class="row"><button class="btn btn--gold" data-act="importar">Importar ficheiro</button><button class="btn btn--ghost" data-act="zero">Começar do zero</button></div>
       </div>`;
     }
     const ws = weekStart();
@@ -642,20 +672,26 @@
           ${field('Site', inp('settings.site'))}
           ${field('Próximo n.º de orçamento', inp('settings.proximoNumero', 'num'))}
         </div></div>
-      <div class="card" style="margin-top:16px"><h2>Guardar online (GitHub)</h2>
-        ${ghOn() ? `<p style="margin-top:6px">Ligado a <strong style="font-weight:500">${esc(gh.repo)}</strong> · ficheiro ${esc(gh.path || 'dados.json')}. Cada alteração fica guardada como um commit nesse repositório, por isso tens o histórico todo.</p>
-          <div class="row" style="margin-top:14px"><button class="btn btn--ghost" data-act="gh-tentar">Sincronizar agora</button><button class="btn btn--danger" data-act="gh-desligar">Desligar deste browser</button></div>`
-        : `<p class="muted" style="margin-top:6px">Os dados ficam num ficheiro num repositório <strong>privado</strong> teu. Funciona em qualquer computador: basta colar o token. O token fica só neste browser.</p>
-          <form class="form" data-form="gh" style="margin-top:12px">
-            ${field('Repositório (dono/nome)', `<input name="repo" required placeholder="o-teu-utilizador/nome-do-repositorio" value="${esc(gh?.repo || '')}">`)}
-            ${field('Ficheiro', `<input name="path" value="${esc(gh?.path || 'dados.json')}">`)}
-            ${field('Token do GitHub', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">', 'full')}
-            <div class="full"><button class="btn btn--gold">Ligar</button></div>
+      <div class="card" style="margin-top:16px"><h2>Acesso e dados online</h2>
+        <p style="margin-top:6px">Os dados estão em <strong style="font-weight:500">${esc(gh.repo)}</strong> · ${esc(gh.path)}. Cada alteração fica como um commit nesse repositório privado.</p>
+        <div class="row" style="margin-top:12px"><button class="btn btn--ghost" data-act="gh-tentar">Sincronizar agora</button><button class="btn btn--ghost" data-act="sair">Sair</button></div>
+        <div class="grid grid--2" style="margin-top:20px">
+          <form class="form" data-form="mudar-pw" style="grid-template-columns:1fr">
+            <h3>Mudar palavra-passe</h3>
+            ${field('Nova palavra-passe', '<input name="pw" type="password" minlength="8" required autocomplete="new-password">')}
+            ${field('Repete a palavra-passe', '<input name="pw2" type="password" minlength="8" required autocomplete="new-password">')}
+            <div><button class="btn btn--sm">Mudar</button></div>
           </form>
-          <p class="small muted" style="margin-top:10px">Cria o token em GitHub → Settings → Developer settings → Fine-grained tokens: dá acesso só a esse repositório, com a permissão <em>Contents: Read and write</em>.</p>`}
+          <form class="form" data-form="mudar-token" style="grid-template-columns:1fr">
+            <h3>Trocar token do GitHub</h3>
+            <p class="small muted">Para quando o token expirar.</p>
+            ${field('Novo token', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">')}
+            <div><button class="btn btn--sm">Trocar</button></div>
+          </form>
+        </div>
       </div>
       <div class="card" style="margin-top:16px"><h2>Cópia em ficheiro</h2>
-        <p class="muted" style="margin-top:6px">${ghOn() ? 'Opcional: o GitHub já guarda o histórico.' : 'Sem o GitHub ligado, os dados ficam só neste browser. Se limpares os dados do browser, perdes o que não exportaste.'}</p>
+        <p class="muted" style="margin-top:6px">Opcional: o GitHub já guarda o histórico. Útil para teres uma cópia fora do GitHub.</p>
         <p class="small muted" style="margin-top:6px">Última cópia: ${s.ultimaCopia ? dLong(s.ultimaCopia) : 'nunca'}</p>
         <div class="row" style="margin-top:14px">
           <button class="btn" data-act="exportar">Exportar cópia (.json)</button>
@@ -726,15 +762,20 @@
     'novo-projeto': novoProjeto,
     zero: () => { S.modulos.push({ id: uid(), nome: 'Módulo 1', taxa: 'projeto', etapas: [] }); save(); location.hash = '#base'; render(); },
     importar, exportar,
+    esqueci: () => {
+      if (!confirm('Vais configurar o acesso de novo com o token do GitHub e uma palavra-passe nova. Os dados online ficam intactos; alterações deste computador que ainda não foram enviadas perdem-se. Continuar?')) return;
+      localStorage.removeItem(AUTHKEY); localStorage.removeItem(KEY); sessionStorage.removeItem(SESSKEY); gate('setup');
+    },
     'apagar-tudo': () => { if (confirm(ghOn() ? 'Apagar todos os dados? Também são apagados online (o histórico do GitHub mantém as versões anteriores).' : 'Apagar todos os dados deste browser? Não dá para desfazer.')) { S = blank(); save(); location.hash = '#painel'; render(); } },
     'gh-usar-online': async () => { ghSha = null; ghStatus = 'loading'; await ghPull(); toast('Dados online carregados'); },
     'gh-manter': async () => {
       try { const res = await ghGet(); ghSha = res ? res.sha : null; ghStatus = 'saving'; await ghPush(); toast('Dados deste computador guardados online'); } catch (e) { setSync('erro', e.message); }
     },
     'gh-tentar': async () => { if (ghStatus === 'erro' && dirty) { setSync('saving'); await ghPush(); } else await ghPull(); },
-    'gh-desligar': () => {
-      if (!confirm('Desligar o GitHub deste browser? Os dados online ficam intactos; neste browser fica só uma cópia local.')) return;
-      localStorage.removeItem(GHKEY); gh = null; ghSha = null; setSync('off'); render();
+    sair: async () => {
+      if (pushT || dirty) { clearTimeout(pushT); await ghPush(); }
+      await localQ;
+      sessionStorage.removeItem(SESSKEY); location.reload();
     },
     filtro: (d) => { ui.filtro = d.v; render(); },
     comecar: () => comecar(S.timerSel.projetoId, S.timerSel.etapa, $('#timer-nota')?.value.trim()),
@@ -823,33 +864,116 @@
     save(); render(); toast(`Adicionado: ${fdur(ms)}`);
   });
 
+  /* ---------- ecrãs de entrada ---------- */
+  function gate(mode, erro = '') {
+    document.body.classList.add('locked');
+    const a = getAuth();
+    const err = erro ? `<p class="gate__err">${esc(erro)}</p>` : '';
+    view.innerHTML = mode === 'login' ? `
+      <form class="card gate" data-form="login">
+        <h1>Entrar</h1>
+        ${field('Palavra-passe', '<input name="pw" type="password" required autofocus autocomplete="current-password">')}
+        ${err}
+        <button class="btn btn--gold">Entrar</button>
+        <button type="button" class="link" data-act="esqueci">Esqueci-me da palavra-passe</button>
+      </form>` : `
+      <form class="card gate" data-form="setup">
+        <h1>Configurar o acesso</h1>
+        <p class="muted">Só na primeira vez em cada computador. Os dados ficam no teu repositório privado do GitHub; o token fica neste browser encriptado com a tua palavra-passe.</p>
+        ${field('Repositório (dono/nome)', `<input name="repo" required value="${esc(a?.repo || '')}">`)}
+        ${field('Ficheiro', `<input name="path" value="${esc(a?.path || 'dados.json')}">`)}
+        ${field('Token do GitHub', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">')}
+        ${field('Palavra-passe (mín. 8 caracteres)', '<input name="pw" type="password" minlength="8" required autocomplete="new-password">')}
+        ${field('Repete a palavra-passe', '<input name="pw2" type="password" minlength="8" required autocomplete="new-password">')}
+        ${err}
+        <button class="btn btn--gold">Entrar</button>
+        <p class="small muted">Token: GitHub → Settings → Developer settings → Fine-grained tokens, só para esse repositório, com <em>Contents: Read and write</em>.</p>
+      </form>`;
+    view.querySelector('input[autofocus], input')?.focus();
+  }
+
+  async function abrir(token, repo, path) {
+    gh = { repo, path, token };
+    document.body.classList.remove('locked');
+    const c = await lerCache();
+    if (c?.data) { S = normalize(c.data); ghSha = c.sha || null; }
+    render();
+    if (c?.pendente) { setSync('saving'); dirty = true; ghPush(); } else await ghPull();
+  }
+
+  const ocupado = (f, on) => { const b = f.querySelector('.btn'); if (b) { b.disabled = on; b.textContent = on ? 'Aguarda…' : 'Entrar'; } };
+
   document.addEventListener('submit', async (e) => {
-    const f = e.target.closest('[data-form="gh"]'); if (!f) return;
+    const f = e.target.closest('form[data-form]'); if (!f) return;
+    const tipo = f.dataset.form;
+    if (!['setup', 'login', 'mudar-pw', 'mudar-token'].includes(tipo)) return;
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
-    gh = { repo: d.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''), path: d.path.trim() || 'dados.json', token: d.token.trim() };
-    setSync('loading');
-    try {
-      const res = await ghGet();
-      if (res) {
-        if (hasData() && !confirm('Já existem dados online. Carregar os dados online e substituir os deste browser?')) { gh = null; setSync('off'); return; }
-        ghSha = res.sha; S = res.data; localStorage.setItem(KEY, JSON.stringify(S));
-        toast('Ligado. Dados online carregados');
-      } else {
-        ghSha = null; localStorage.setItem(GHKEY, JSON.stringify(gh));
-        ghStatus = 'saving'; await ghPush();
-        if (ghStatus !== 'ok') throw new Error(ghErr || 'Não foi possível criar o ficheiro');
-        toast('Ligado. Dados enviados para o GitHub');
-      }
-      localStorage.setItem(GHKEY, JSON.stringify(gh)); setSync('ok'); render();
-    } catch (err) {
-      gh = null; localStorage.removeItem(GHKEY); setSync('off');
-      alert(`Não foi possível ligar: ${err.message}. Confirma o nome do repositório e as permissões do token.`);
+    if ((tipo === 'setup' || tipo === 'mudar-pw') && d.pw !== d.pw2) { tipo === 'setup' ? gate('setup', 'As palavras-passe não coincidem.') : alert('As palavras-passe não coincidem.'); return; }
+
+    if (tipo === 'setup') {
+      ocupado(f, true);
+      const repo = d.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''), path = d.path.trim() || 'dados.json', token = d.token.trim();
+      gh = { repo, path, token };
+      try {
+        await ghGet(); // confirma repositório e token (404 = ficheiro ainda não existe, também serve)
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        K = await deriveKey(d.pw, salt);
+        localStorage.removeItem(KEY);
+        await guardarAuth(K, salt, repo, path, token);
+        await abrir(token, repo, path);
+      } catch (err) { gh = null; K = null; gate('setup', `Não foi possível ligar: ${err.message}. Confirma o repositório e as permissões do token.`); }
+      return;
+    }
+    if (tipo === 'login') {
+      ocupado(f, true);
+      const a = getAuth();
+      try {
+        K = await deriveKey(d.pw, b64bytes(a.salt));
+        const { token } = JSON.parse(await decrypt(K, a));
+        sessionStorage.setItem(SESSKEY, bytesB64(await crypto.subtle.exportKey('raw', K)));
+        await abrir(token, a.repo, a.path);
+      } catch { K = null; gate('login', 'Palavra-passe errada.'); }
+      return;
+    }
+    if (tipo === 'mudar-pw') {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      K = await deriveKey(d.pw, salt);
+      await guardarAuth(K, salt, gh.repo, gh.path, gh.token);
+      persistLocal(); f.reset(); toast('Palavra-passe mudada neste computador');
+      return;
+    }
+    if (tipo === 'mudar-token') {
+      const antigo = gh.token; gh.token = d.token.trim();
+      try {
+        await ghGet();
+        const a = getAuth();
+        await guardarAuth(K, b64bytes(a.salt), gh.repo, gh.path, gh.token);
+        f.reset(); toast('Token trocado'); if (ghStatus === 'erro') ghPush();
+      } catch (err) { gh.token = antigo; alert(`O novo token não funcionou: ${err.message}`); }
     }
   });
 
+  async function boot() {
+    if (!window.crypto?.subtle) { view.innerHTML = '<p class="card">Abre a admin pelo endereço do site (https) para o login funcionar.</p>'; document.body.classList.add('locked'); return; }
+    const a = getAuth();
+    if (!a) { gate('setup'); return; }
+    const sess = sessionStorage.getItem(SESSKEY);
+    if (sess) {
+      try {
+        K = await crypto.subtle.importKey('raw', b64bytes(sess), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+        const { token } = JSON.parse(await decrypt(K, a));
+        await abrir(token, a.repo, a.path); return;
+      } catch { K = null; sessionStorage.removeItem(SESSKEY); }
+    }
+    gate('login');
+  }
+
   // outro separador alterou os dados (ex.: contador)
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { S = load(); render(); } });
+  window.addEventListener('storage', async (e) => {
+    if (e.key !== KEY || !K) return;
+    const c = await lerCache(); if (c?.data) { S = normalize(c.data); ghSha = c.sha || ghSha; render(); }
+  });
   // ao voltar à página, vai buscar alterações feitas noutro computador
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && ghStatus === 'ok' && !dirty && !inFlight) ghPull({ quiet: true });
@@ -861,6 +985,5 @@
   });
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
-  render();
-  if (ghOn()) ghPull(); else setSync('off');
+  boot();
 })();
