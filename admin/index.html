@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin - Catarina Paixão</title>
+  <link rel="icon" href="../assets/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="admin.css?v=2">
+</head>
+<body>
+  <header class="top">
+    <a href="../" class="top__logo" aria-label="Voltar ao site">CP</a>
+    <nav class="tabs" aria-label="Secções">
+      <a href="#painel" data-tab="painel">Painel</a>
+      <a href="#projetos" data-tab="projetos">Projetos</a>
+      <a href="#tempo" data-tab="tempo">Tempo</a>
+      <a href="#base" data-tab="base">Base de orçamentos</a>
+      <a href="#definicoes" data-tab="definicoes">Definições</a>
+    </nav>
+    <span class="sync" id="sync"></span>
+  </header>
+  <div class="sync-banner" id="sync-banner" hidden></div>
+
+  <section class="timer" id="timer" aria-label="Contador de tempo"></section>
+
+  <main class="main" id="view"></main>
+
+  <div class="print" id="print" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="admin.js?v=2"></script>
+</body>
+</html>

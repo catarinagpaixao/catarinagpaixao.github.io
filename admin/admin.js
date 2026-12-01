@@ -1,0 +1,866 @@
+/* Admin - projetos, tempo e base de orçamentos.
+   Os dados ficam só no localStorage deste browser. Nada é guardado no repositório. */
+(() => {
+  'use strict';
+
+  const KEY = 'cp-admin-v1';
+  const ESTADOS = [
+    ['proposta', 'Proposta'],
+    ['ganho', 'Ganho'],
+    ['curso', 'Em curso'],
+    ['entregue', 'Entregue'],
+    ['perdido', 'Perdido'],
+  ];
+  const ATIVOS = ['ganho', 'curso'];
+
+  /* ---------- utilitários ---------- */
+  const $ = (s) => document.querySelector(s);
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+  const eur = (n) => (n ?? 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+  const fh = (h) => round(h, 1).toLocaleString('pt-PT') + ' h';
+  const H = (ms) => ms / 3600000;
+  const fdur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+  const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x, i) => i ? String(x).padStart(2, '0') : x).join(':'); };
+  const parseDur = (s) => {
+    s = String(s).trim().replace(',', '.');
+    if (!s) return null;
+    if (s.includes(':')) { const [a, b] = s.split(':'); return ((+a || 0) * 60 + (+b || 0)) * 60000; }
+    const n = parseFloat(s); return isNaN(n) ? null : n * 3600000;
+  };
+  const rng = (a, b, f) => (Math.abs(a - b) < 1e-9 ? f(a) : `${f(a)} - ${f(b)}`);
+  const dLong = (d) => new Date(d).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
+  const dShort = (d) => new Date(d).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' });
+  const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const hhmm = (d) => { const x = new Date(d); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
+  const weekStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const monthStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(1); return d.getTime(); };
+  const letra = (i) => String.fromCharCode(65 + i);
+
+  /* ---------- estado ---------- */
+  function blank() {
+    return {
+      version: 1,
+      settings: {
+        nome: '', nif: '', email: '', telefone: '', site: '',
+        valorHora: 0, valorHoraPontual: 0, adjudicacao: 0.3, iva: 0.23, validade: 30,
+        proximoNumero: 1, ultimaCopia: null,
+      },
+      modulos: [], pacotes: [], projetos: [], registos: [], timer: null, timerSel: { projetoId: '', etapa: '' },
+    };
+  }
+  function normalize(d) { const b = blank(); return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } }; }
+  function load() {
+    try { const raw = localStorage.getItem(KEY); return raw ? normalize(JSON.parse(raw)) : blank(); } catch { return blank(); }
+  }
+  let S = load();
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); schedulePush(); };
+
+  /* ---------- guardar online: ficheiro JSON num repositório privado do GitHub ---------- */
+  const GHKEY = 'cp-admin-gh';
+  let gh = (() => { try { return JSON.parse(localStorage.getItem(GHKEY)); } catch { return null; } })();
+  let ghSha = null, ghStatus = 'off', ghErr = '', pushT = null, inFlight = false, dirty = false;
+  const ghOn = () => !!(gh && gh.repo && gh.token);
+  const b64enc = (str) => { let bin = ''; new TextEncoder().encode(str).forEach((x) => { bin += String.fromCharCode(x); }); return btoa(bin); };
+  const b64dec = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  function ghFetch(method, body) {
+    const path = (gh.path || 'dados.json').split('/').map(encodeURIComponent).join('/');
+    return fetch(`https://api.github.com/repos/${gh.repo}/contents/${path}`, {
+      method, cache: 'no-store', keepalive: method === 'PUT',
+      headers: { Authorization: `Bearer ${gh.token}`, Accept: 'application/vnd.github+json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+  // devolve { sha, data } ou null se o ficheiro ainda não existe
+  async function ghGet() {
+    const r = await ghFetch('GET');
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(r.status === 401 ? 'Token inválido ou expirado' : `Erro ${r.status} do GitHub`);
+    const j = await r.json();
+    return { sha: j.sha, data: normalize(JSON.parse(b64dec(j.content))) };
+  }
+  async function ghPull({ quiet = false } = {}) {
+    if (!ghOn()) return;
+    if (!quiet) setSync('loading');
+    try {
+      const res = await ghGet();
+      if (!res) { ghSha = null; setSync('ok'); return; }
+      if (res.sha !== ghSha) { ghSha = res.sha; S = res.data; localStorage.setItem(KEY, JSON.stringify(S)); render(); }
+      setSync('ok');
+    } catch (e) { setSync('erro', e.message); }
+  }
+  function schedulePush() {
+    if (!ghOn() || ghStatus === 'conflito') return;
+    dirty = true; setSync('saving');
+    clearTimeout(pushT); pushT = setTimeout(ghPush, 2000);
+  }
+  async function ghPush() {
+    pushT = null;
+    if (!ghOn() || inFlight) return;
+    inFlight = true; dirty = false;
+    try {
+      const body = { message: 'Atualização da admin', content: b64enc(JSON.stringify(S, null, 2)) };
+      if (ghSha) body.sha = ghSha;
+      const r = await ghFetch('PUT', body);
+      if (r.status === 409 || r.status === 422) { setSync('conflito'); return; }
+      if (!r.ok) throw new Error(r.status === 401 ? 'Token inválido ou expirado' : `Erro ${r.status} do GitHub`);
+      ghSha = (await r.json()).content.sha;
+      setSync(dirty ? 'saving' : 'ok');
+    } catch (e) { setSync('erro', e.message); dirty = true; } finally {
+      inFlight = false;
+      if (dirty && ghStatus === 'saving') ghPush();
+    }
+  }
+  function setSync(st, err = '') {
+    ghStatus = st; ghErr = err;
+    const el = document.getElementById('sync'); if (!el) return;
+    const txt = { off: 'Só neste browser', loading: 'A carregar…', saving: 'A guardar…', ok: 'Guardado online', erro: 'Erro ao guardar', conflito: 'Alterado noutro computador' }[st];
+    el.className = `sync sync--${st}`;
+    el.innerHTML = `<i></i>${txt}`;
+    el.title = err || '';
+    const banner = document.getElementById('sync-banner');
+    if (banner) {
+      banner.hidden = !(st === 'conflito' || st === 'erro');
+      banner.innerHTML = st === 'conflito'
+        ? `<span>Os dados online foram alterados noutro computador desde que abriste esta página.</span><button class="btn btn--sm" data-act="gh-usar-online">Usar os dados online</button><button class="btn btn--ghost btn--sm" data-act="gh-manter">Manter os deste computador</button>`
+        : `<span>Não foi possível guardar online: ${esc(err)}. As alterações estão guardadas neste browser.</span><button class="btn btn--sm" data-act="gh-tentar">Tentar outra vez</button>`;
+    }
+  }
+  const hasData = () => S.modulos.length || S.projetos.length || S.registos.length;
+
+  const getAt = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), S);
+  const setAt = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], S)[last] = v; };
+
+  /* ---------- campos ligados ao estado ---------- */
+  const attrs = (path, type) => `data-set="${esc(path)}" data-type="${type}" data-k="${esc(path)}"`;
+  function inp(path, type = 'text', extra = '') {
+    const v = getAt(path);
+    if (type === 'bool') return `<input type="checkbox" ${attrs(path, type)} ${v ? 'checked' : ''} ${extra}>`;
+    if (type === 'num' || type === 'numnull') return `<input type="number" step="any" min="0" ${attrs(path, type)} value="${v ?? ''}" ${extra}>`;
+    if (type === 'pct') return `<input type="number" step="any" min="0" ${attrs(path, type)} value="${v == null ? '' : round(v * 100)}" ${extra}>`;
+    return `<input type="${type === 'date' ? 'date' : 'text'}" ${attrs(path, 'text')} value="${esc(v)}" ${extra}>`;
+  }
+  const area = (path, extra = '') => `<textarea ${attrs(path, 'text')} ${extra}>${esc(getAt(path))}</textarea>`;
+  const sel = (path, opts, extra = '') => `<select ${attrs(path, 'text')} ${extra}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${getAt(path) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const field = (label, html, cls = '') => `<label class="field ${cls}"><span>${label}</span>${html}</label>`;
+
+  /* ---------- cálculos ---------- */
+  const opcaoAtiva = (p) => p.opcoes.find((o) => o.id === p.opcaoId) || p.opcoes[0] || null;
+  // opção mostrada no detalhe do projeto (pode não ser a adjudicada); só em memória
+  const vista = {};
+  const opcaoVista = (p) => p.opcoes.find((o) => o.id === vista[p.id]) || opcaoAtiva(p);
+  const etapaKey = (e) => e.baseId || e.id;
+
+  function calc(o, v) {
+    const r = { tMin: 0, tMax: 0, hMin: 0, hMax: 0, vMin: 0, vMax: 0 };
+    if (!o) return r;
+    for (const e of o.etapas) {
+      r.tMin += +e.min || 0; r.tMax += +e.max || 0;
+      if (e.cobrada) {
+        const t = e.taxa === 'pontual' ? v.valorHoraPontual : v.valorHora;
+        r.hMin += +e.min || 0; r.hMax += +e.max || 0;
+        r.vMin += (+e.min || 0) * t; r.vMax += (+e.max || 0) * t;
+      }
+    }
+    return r;
+  }
+  const preco = (p) => {
+    if (p.precoFinal != null && p.precoFinal !== '') return { min: +p.precoFinal, max: +p.precoFinal, mid: +p.precoFinal, fechado: true };
+    const c = calc(opcaoAtiva(p), p.valores);
+    return { min: c.vMin, max: c.vMax, mid: (c.vMin + c.vMax) / 2, fechado: false };
+  };
+  const regsDe = (pid) => S.registos.filter((r) => r.projetoId === pid);
+  const horasReais = (pid, key) => H(regsDe(pid).filter((r) => key == null || r.etapa === key).reduce((s, r) => s + (r.fim - r.inicio), 0));
+
+  function projEtapas(p) {
+    const opts = p.opcaoId ? p.opcoes.filter((o) => o.id === p.opcaoId) : p.opcoes;
+    const seen = new Map();
+    opts.forEach((o) => o.etapas.forEach((e) => { const k = etapaKey(e); if (!seen.has(k)) seen.set(k, { key: k, nome: e.nome, modulo: e.modulo }); }));
+    return [...seen.values()];
+  }
+  function etapaNome(p, key) {
+    if (!p || key === 'outro') return 'Outro';
+    for (const o of p.opcoes) for (const e of o.etapas) if (etapaKey(e) === key) return e.nome;
+    return 'Outro';
+  }
+  const projeto = (id) => S.projetos.find((p) => p.id === id);
+
+  function aprendizagem(baseId) {
+    const vals = [];
+    S.projetos.filter((p) => p.estado === 'entregue').forEach((p) => {
+      const o = opcaoAtiva(p);
+      if (o && o.etapas.some((e) => e.baseId === baseId)) vals.push(horasReais(p.id, baseId));
+    });
+    return vals.length ? { media: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length } : null;
+  }
+
+  function bar(real, min, max) {
+    const top = Math.max(real, max, 0.01) * 1.08;
+    const cls = real <= max + 1e-9 ? '' : real <= max * 1.15 ? 'warn' : 'bad';
+    return `<div class="bar" title="${fh(real)} de ${rng(min, max, fh)}">
+      <span class="bar__band" style="left:${(min / top) * 100}%;width:${((max - min) / top) * 100}%"></span>
+      <span class="bar__fill ${cls}" style="width:${(real / top) * 100}%"></span></div>`;
+  }
+  function desvio(real, min, max) {
+    if (real === 0) return '<span class="tag">Sem registos</span>';
+    if (real > max + 1e-9) return `<span class="tag tag--bad">+${fh(real - max)} acima</span>`;
+    if (real >= min) return '<span class="tag tag--warn">Dentro, perto do limite</span>';
+    return '<span class="tag tag--ok">Dentro do orçado</span>';
+  }
+  const tagEstado = (e) => `<span class="tag tag--${e}">${esc((ESTADOS.find((x) => x[0] === e) || [, e])[1])}</span>`;
+
+  /* ---------- render ---------- */
+  const view = $('#view');
+  let ui = { filtro: 'ativos', tempoProj: '', tempoPeriodo: 'semana' };
+
+  function route() {
+    const [name, a, b] = (location.hash.slice(1) || 'painel').split('/');
+    return { name, a, b };
+  }
+
+  function render() {
+    const r = route();
+    document.querySelectorAll('[data-tab]').forEach((t) => {
+      const map = { projeto: 'projetos', orcamento: 'projetos' };
+      t.classList.toggle('is-on', t.dataset.tab === (map[r.name] || r.name));
+    });
+    renderTimer();
+    const fn = { painel, projetos, projeto: projetoView, orcamento: orcamentoView, tempo, base, definicoes }[r.name] || painel;
+    view.innerHTML = fn(r);
+  }
+
+  let pending = null;
+  function rerender() {
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      const k = document.activeElement?.dataset?.k;
+      render();
+      if (k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
+    }, 0);
+  }
+
+  /* ----- contador ----- */
+  function renderTimer() {
+    const el = $('#timer');
+    const t = S.timer;
+    if (t) {
+      const p = projeto(t.projetoId);
+      el.classList.add('is-running');
+      el.innerHTML = `
+        <span class="timer__clock" id="clock">${clock(Date.now() - t.inicio)}</span>
+        <span class="timer__what grow"><strong>${esc(p?.nome || 'Projeto apagado')}</strong> · ${esc(etapaNome(p, t.etapa))}${t.nota ? ' · ' + esc(t.nota) : ''}<br><span class="small">Desde as ${hhmm(t.inicio)}</span></span>
+        <button class="btn btn--danger" data-act="parar">Parar</button>`;
+      return;
+    }
+    el.classList.remove('is-running');
+    const lista = S.projetos.filter((p) => p.estado !== 'perdido' && p.estado !== 'entregue');
+    if (!lista.length) {
+      el.innerHTML = `<span class="timer__clock">0:00:00</span><span class="timer__what grow">Cria um projeto para começar a contar o tempo.</span>`;
+      return;
+    }
+    const ts = S.timerSel;
+    if (!lista.some((p) => p.id === ts.projetoId)) ts.projetoId = lista[0].id;
+    const etapas = projEtapas(projeto(ts.projetoId));
+    if (ts.etapa !== 'outro' && !etapas.some((e) => e.key === ts.etapa)) ts.etapa = etapas[0]?.key || 'outro';
+    el.innerHTML = `
+      <span class="timer__clock">0:00:00</span>
+      <select data-timer="projetoId" style="max-width:240px" aria-label="Projeto">${lista.map((p) => `<option value="${p.id}" ${p.id === ts.projetoId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+      <select data-timer="etapa" style="max-width:280px" aria-label="Etapa">${etapas.map((e) => `<option value="${esc(e.key)}" ${e.key === ts.etapa ? 'selected' : ''}>${esc(e.modulo ? e.modulo.replace(/ - .*/, '') + ' · ' : '')}${esc(e.nome)}</option>`).join('')}<option value="outro" ${ts.etapa === 'outro' ? 'selected' : ''}>Outro</option></select>
+      <input class="grow" id="timer-nota" placeholder="O que vais fazer? (opcional)">
+      <button class="btn btn--gold" data-act="comecar">Começar</button>`;
+  }
+
+  setInterval(() => {
+    if (!S.timer) { document.title = 'Admin - Catarina Paixão'; return; }
+    const txt = clock(Date.now() - S.timer.inicio);
+    const c = $('#clock'); if (c) c.textContent = txt;
+    document.title = `${txt} · Admin`;
+  }, 1000);
+
+  /* ----- painel ----- */
+  function painel() {
+    if (!hasData()) {
+      return `<div class="card empty">
+        <h2>Ainda não há dados neste browser</h2>
+        <p>Se já guardas os dados no GitHub, liga-te em Definições. Senão, importa o ficheiro com a tua base de orçamentos ou começa do zero.</p>
+        <div class="row"><a class="btn btn--gold" href="#definicoes">Ligar ao GitHub</a><button class="btn btn--ghost" data-act="importar">Importar ficheiro</button><button class="btn btn--ghost" data-act="zero">Começar do zero</button></div>
+      </div>`;
+    }
+    const ws = weekStart();
+    const semana = H(S.registos.filter((r) => r.inicio >= ws).reduce((s, r) => s + r.fim - r.inicio, 0));
+    const ativos = S.projetos.filter((p) => ATIVOS.includes(p.estado));
+    const propostas = S.projetos.filter((p) => p.estado === 'proposta');
+    let receber = 0, estimado = false;
+    S.projetos.filter((p) => [...ATIVOS, 'entregue'].includes(p.estado)).forEach((p) => {
+      const pr = preco(p); if (!pr.fechado) estimado = true;
+      const pct = p.valores.adjudicacao;
+      if (!p.pagamentos.adjudicacao) receber += pr.mid * pct;
+      if (!p.pagamentos.final) receber += pr.mid * (1 - pct);
+    });
+    const entregues = S.projetos.filter((p) => p.estado === 'entregue');
+    const hE = entregues.reduce((s, p) => s + horasReais(p.id), 0);
+    const vE = entregues.reduce((s, p) => s + preco(p).mid, 0);
+    const copia = S.settings.ultimaCopia;
+    const lembrete = !ghOn() && (!copia || Date.now() - copia > 14 * 864e5);
+
+    const recentes = [...S.registos].sort((a, b) => b.inicio - a.inicio).slice(0, 6);
+    return `
+      <div class="head"><div><h1>Painel</h1><p>${dLong(Date.now())}</p></div>
+        <button class="btn" data-act="novo-projeto">Novo projeto</button></div>
+      ${lembrete ? `<div class="card" style="margin-bottom:16px;background:var(--blush)"><div class="row" style="justify-content:space-between"><span>${copia ? 'A última cópia de segurança foi há mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança dos dados.'}</span><button class="btn btn--sm" data-act="exportar">Exportar agora</button></div></div>` : ''}
+      <div class="grid grid--4">
+        <div class="card"><div class="kpi__label">Horas esta semana</div><div class="kpi__value">${fh(semana)}</div></div>
+        <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${propostas.length} proposta${propostas.length === 1 ? '' : 's'} em aberto</div></div>
+        <div class="card"><div class="kpi__label">Por receber (sem IVA)</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
+        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues, a orçar a ${eur(S.settings.valorHora)}</div></div>
+      </div>
+      <div class="grid grid--2" style="margin-top:16px">
+        <div class="card"><h2>Projetos ativos</h2>
+          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos ganhos ou em curso.</p>'}
+        </div>
+        <div class="card"><h2>Últimos registos</h2>
+          ${recentes.length ? `<table><tbody>${recentes.map((r) => { const p = projeto(r.projetoId); return `<tr><td class="small muted">${dShort(r.inicio)}</td><td>${esc(p?.nome || '-')}<div class="small muted">${esc(etapaNome(p, r.etapa))}</div></td><td class="right num">${fdur(r.fim - r.inicio)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Ainda não registaste tempo.</p>'}
+        </div>
+      </div>`;
+  }
+
+  function cartaoProjeto(p) {
+    const c = calc(opcaoAtiva(p), p.valores);
+    const real = horasReais(p.id);
+    return `<div data-go="#projeto/${p.id}" class="card--link" style="cursor:pointer">
+      <div class="row" style="justify-content:space-between"><strong style="font-weight:500">${esc(p.nome)}</strong><span class="small num">${fh(real)} / ${rng(c.tMin, c.tMax, fh)}</span></div>
+      <div style="margin-top:6px">${bar(real, c.tMin, c.tMax)}</div></div>`;
+  }
+
+  /* ----- projetos ----- */
+  function projetos() {
+    const filtros = [['ativos', 'Ativos'], ['proposta', 'Propostas'], ['entregue', 'Entregues'], ['perdido', 'Perdidos'], ['todos', 'Todos']];
+    const lista = S.projetos.filter((p) => ui.filtro === 'todos' || (ui.filtro === 'ativos' ? ATIVOS.includes(p.estado) : p.estado === ui.filtro));
+    return `
+      <div class="head"><div><h1>Projetos</h1><p>Propostas, projetos ganhos e o tempo que cada um levou.</p></div>
+        <button class="btn" data-act="novo-projeto">Novo projeto</button></div>
+      <div class="options" style="margin-bottom:16px">${filtros.map(([v, l]) => `<button class="opt ${ui.filtro === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="card table-wrap">
+        ${lista.length ? `<table>
+          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço (s/ IVA)</th><th class="right">€/h real</th></tr></thead>
+          <tbody>${lista.map((p) => {
+            const c = calc(opcaoAtiva(p), p.valores); const real = horasReais(p.id); const pr = preco(p);
+            return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
+              <td><strong style="font-weight:500">${esc(p.nome)}</strong><div class="small muted">${esc(p.cliente.nome)}${opcaoAtiva(p) ? ' · ' + esc(opcaoAtiva(p).nome) : ''}</div></td>
+              <td>${tagEstado(p.estado)}</td>
+              <td class="right num">${rng(c.tMin, c.tMax, fh)}</td>
+              <td class="right num">${fh(real)}</td>
+              <td>${bar(real, c.tMin, c.tMax)}</td>
+              <td class="right num">${rng(pr.min, pr.max, eur)}</td>
+              <td class="right num">${real ? eur(pr.mid / real) : '-'}</td></tr>`;
+          }).join('')}</tbody></table>` : '<p class="muted">Nada para mostrar neste filtro.</p>'}
+      </div>`;
+  }
+
+  function projetoView({ a }) {
+    const i = S.projetos.findIndex((p) => p.id === a);
+    if (i < 0) return '<p>Projeto não encontrado. <a href="#projetos">Voltar</a></p>';
+    const p = S.projetos[i]; const P = `projetos.${i}`;
+    const o = opcaoVista(p); const oi = o ? p.opcoes.indexOf(o) : -1;
+    const real = horasReais(p.id);
+    const c = calc(opcaoAtiva(p), p.valores); const co = calc(o, p.valores); const pr = preco(p);
+    const iva = p.valores.iva; const pct = p.valores.adjudicacao;
+
+    const opcoesHtml = `
+      <div class="options">${p.opcoes.map((x, k) => {
+        const cx = calc(x, p.valores);
+        return `<button class="opt ${x === o ? 'is-on' : ''}" data-act="ver-opcao" data-p="${p.id}" data-o="${x.id}">${letra(k)} · ${esc(x.nome)}${p.opcaoId === x.id ? ' ✓' : ''}<small>${rng(cx.vMin, cx.vMax, eur)}</small></button>`;
+      }).join('')}
+      <select data-act-change="add-opcao" data-p="${p.id}" style="width:auto"><option value="">+ Adicionar opção</option>${S.pacotes.map((k) => `<option value="${k.id}">${esc(k.nome)}</option>`).join('')}<option value="vazia">Opção vazia</option></select></div>`;
+
+    let opcaoHtml = '<p class="muted" style="margin-top:12px">Adiciona uma opção a partir de um pacote da base de orçamentos.</p>';
+    if (o) {
+      const O = `${P}.opcoes.${oi}`;
+      const grupos = [];
+      o.etapas.forEach((e, k) => { let g = grupos.find((x) => x.modulo === e.modulo); if (!g) grupos.push((g = { modulo: e.modulo, itens: [] })); g.itens.push([e, k]); });
+      opcaoHtml = `
+        <div class="form" style="margin-top:16px">
+          ${field('Nome da opção', inp(`${O}.nome`))}
+          ${field('Prazo', inp(`${O}.prazo`))}
+          <div class="row" style="align-items:flex-end">
+            ${p.opcaoId === o.id ? '<span class="tag tag--ganho">Opção adjudicada</span>' : `<button class="btn btn--ghost btn--sm" data-act="escolher-opcao" data-p="${p.id}" data-o="${o.id}">Marcar como adjudicada</button>`}
+            <button class="btn btn--danger btn--sm" data-act="apagar-opcao" data-p="${p.id}" data-o="${o.id}">Apagar opção</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:16px"><table>
+          <thead><tr><th>Etapa</th><th>O que inclui</th><th class="right">Mín. h</th><th class="right">Máx. h</th><th title="Entra no preço">Cobrada</th><th class="right">Real</th><th style="width:120px"></th><th></th></tr></thead>
+          <tbody>${grupos.map((g) => `<tr class="mod-row"><td colspan="8">${esc(g.modulo || 'Outras etapas')}</td></tr>` + g.itens.map(([e, k]) => {
+            const rr = horasReais(p.id, etapaKey(e));
+            return `<tr>
+              <td>${inp(`${O}.etapas.${k}.nome`)}</td>
+              <td>${inp(`${O}.etapas.${k}.descricao`)}</td>
+              <td class="w-num">${inp(`${O}.etapas.${k}.min`, 'num')}</td>
+              <td class="w-num">${inp(`${O}.etapas.${k}.max`, 'num')}</td>
+              <td class="w-xs">${inp(`${O}.etapas.${k}.cobrada`, 'bool')}</td>
+              <td class="right num">${fh(rr)}</td>
+              <td>${bar(rr, +e.min || 0, +e.max || 0)}</td>
+              <td class="w-xs"><button class="icon-btn" title="Apagar etapa" data-act="apagar-etapa" data-path="${O}.etapas" data-i="${k}">✕</button></td></tr>`;
+          }).join('')).join('')}</tbody>
+          <tfoot><tr><td colspan="2">Total (todas as etapas)</td><td class="right num">${fh(co.tMin)}</td><td class="right num">${fh(co.tMax)}</td><td></td><td class="right num">${fh(real)}</td><td>${bar(real, co.tMin, co.tMax)}</td><td></td></tr></tfoot>
+        </table></div>
+        <button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="add-etapa" data-path="${O}.etapas">+ Etapa</button>
+
+        <div class="grid grid--2" style="margin-top:20px">
+          <div><h3>Valores desta opção</h3>
+            <table style="margin-top:8px"><tbody>
+              <tr><td>Horas cobradas</td><td class="right num">${rng(co.hMin, co.hMax, fh)}</td></tr>
+              <tr><td>Preço sem IVA</td><td class="right num">${rng(co.vMin, co.vMax, eur)}</td></tr>
+              <tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(co.vMin * iva, co.vMax * iva, eur)}</td></tr>
+              <tr><td><strong>Total com IVA</strong></td><td class="right num"><strong>${rng(co.vMin * (1 + iva), co.vMax * (1 + iva), eur)}</strong></td></tr>
+            </tbody></table>
+          </div>
+          <div><h3>Linhas do documento de orçamento</h3>
+            <table style="margin-top:8px"><tbody>${o.linhas.map((l, k) => `<tr><td style="width:36%">${inp(`${O}.linhas.${k}.servico`)}</td><td>${inp(`${O}.linhas.${k}.descricao`)}</td><td class="w-xs"><button class="icon-btn" data-act="apagar-linha" data-path="${O}.linhas" data-i="${k}" title="Apagar linha">✕</button></td></tr>`).join('')}</tbody></table>
+            <div class="row" style="margin-top:10px"><button class="btn btn--ghost btn--sm" data-act="add-linha" data-path="${O}.linhas">+ Linha</button><a class="btn btn--sm" href="#orcamento/${p.id}/${o.id}">Ver orçamento</a></div>
+          </div>
+        </div>`;
+    }
+
+    const regs = regsDe(p.id).sort((x, y) => y.inicio - x.inicio);
+    return `
+      <a href="#projetos" class="back">← Projetos</a>
+      <div class="head"><div><h1>${esc(p.nome)}</h1><p>${esc(p.cliente.nome)} · criado a ${dLong(p.criado)}</p></div>
+        <div class="row">${sel(`${P}.estado`, ESTADOS, 'style="width:auto"')}<button class="btn btn--gold" data-act="comecar-aqui" data-p="${p.id}">Começar contador</button><button class="btn btn--danger" data-act="apagar-projeto" data-p="${p.id}">Apagar</button></div></div>
+
+      <div class="grid grid--4" style="margin-bottom:16px">
+        <div class="card"><div class="kpi__label">Horas reais</div><div class="kpi__value">${fh(real)}</div><div class="kpi__sub">Orçado: ${rng(c.tMin, c.tMax, fh)}</div></div>
+        <div class="card"><div class="kpi__label">Desvio</div><div class="kpi__value" style="font-size:18px;margin-top:10px">${desvio(real, c.tMin, c.tMax)}</div></div>
+        <div class="card"><div class="kpi__label">Preço ${pr.fechado ? 'fechado' : 'orçado'} (s/ IVA)</div><div class="kpi__value" style="font-size:${pr.min === pr.max ? 28 : 21}px">${rng(pr.min, pr.max, eur)}</div></div>
+        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${real ? eur(pr.mid / real) : '-'}</div><div class="kpi__sub">Orçado a ${eur(p.valores.valorHora)}/h</div></div>
+      </div>
+
+      <div class="grid grid--2">
+        <div class="card"><h2>Cliente e projeto</h2>
+          <div class="form">
+            ${field('Nome do projeto', inp(`${P}.nome`), 'full')}
+            ${field('Cliente', inp(`${P}.cliente.nome`))}
+            ${field('NIF', inp(`${P}.cliente.nif`))}
+            ${field('Morada', inp(`${P}.cliente.morada`), 'full')}
+            ${field('Contacto', inp(`${P}.cliente.contacto`), 'full')}
+            ${field('Notas', area(`${P}.notas`), 'full')}
+          </div>
+        </div>
+        <div class="card"><h2>Adjudicação e pagamentos</h2>
+          <div class="form">
+            ${field('Preço final fechado (s/ IVA)', inp(`${P}.precoFinal`, 'numnull', 'placeholder="Por fechar"'))}
+            ${field('Valor/hora deste projeto', inp(`${P}.valores.valorHora`, 'num'))}
+            ${field('Adjudicação (%)', inp(`${P}.valores.adjudicacao`, 'pct'))}
+            ${field('IVA (%)', inp(`${P}.valores.iva`, 'pct'))}
+          </div>
+          <table style="margin-top:16px"><tbody>
+            <tr><td class="w-xs">${inp(`${P}.pagamentos.adjudicacao`, 'bool')}</td><td>Adjudicação (${round(pct * 100)}%)</td><td class="right num">${rng(pr.min * pct, pr.max * pct, eur)}</td></tr>
+            <tr><td class="w-xs">${inp(`${P}.pagamentos.final`, 'bool')}</td><td>Entrega final (${round((1 - pct) * 100)}%)</td><td class="right num">${rng(pr.min * (1 - pct), pr.max * (1 - pct), eur)}</td></tr>
+          </tbody></table>
+          <p class="small muted" style="margin-top:8px">Valores sem IVA. Marca quando receberes.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px"><h2>Opções e orçamento</h2>${opcoesHtml}${opcaoHtml}</div>
+
+      <div class="card" style="margin-top:16px"><h2>Registos de tempo</h2>
+        ${regs.length ? registosTabela(regs, false) : '<p class="muted">Ainda sem tempo registado neste projeto.</p>'}
+      </div>`;
+  }
+
+  /* ----- documento de orçamento ----- */
+  function docHtml(p, o) {
+    const s = S.settings; const c = calc(o, p.valores); const iva = p.valores.iva;
+    const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
+    const min = fechado ? +p.precoFinal : c.vMin, max = fechado ? +p.precoFinal : c.vMax;
+    const pct = round(p.valores.adjudicacao * 100);
+    return `<div class="doc">
+      <div class="doc__top">
+        <div class="doc__brand"><strong><span>CP</span> · ${esc(s.nome || 'O teu nome')}</strong>
+          <p>${s.nif ? 'NIF ' + esc(s.nif) : ''}</p><p>${[s.email, s.telefone].filter(Boolean).map(esc).join(' · ')}</p><p>${esc(s.site)}</p></div>
+        <div class="doc__title"><h1>ORÇAMENTO</h1>
+          <p>N.º ${esc(o.numero || '[por atribuir]')}</p><p>Data ${o.data ? dLong(o.data) : dLong(Date.now())}</p><p>Validade ${s.validade} dias</p></div>
+      </div>
+      <div class="doc__meta">
+        <div><div class="doc__label">CLIENTE</div><strong style="font-weight:500">${esc(p.cliente.nome)}</strong><p>${esc(p.cliente.morada)}</p><p>${p.cliente.nif ? 'NIF ' + esc(p.cliente.nif) : ''}</p></div>
+        <div><div class="doc__label">PROJETO</div><strong style="font-weight:500">${esc(o.nome)}</strong><p>Prazo de execução: ${esc(o.prazo)}</p></div>
+      </div>
+      <table><thead><tr><th style="width:40px">#</th><th style="width:30%">SERVIÇO</th><th>DESCRIÇÃO</th></tr></thead>
+        <tbody>${o.linhas.map((l, k) => `<tr><td>${String(k + 1).padStart(2, '0')}</td><td>${esc(l.servico)}</td><td>${esc(l.descricao)}</td></tr>`).join('')}</tbody></table>
+      <table class="doc__totals"><tbody>
+        <tr><td>Subtotal</td><td class="right num">${rng(min, max, eur)}</td></tr>
+        <tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(min * iva, max * iva, eur)}</td></tr>
+        <tr><td>Total</td><td class="right num">${rng(min * (1 + iva), max * (1 + iva), eur)}</td></tr>
+      </tbody></table>
+      <div class="doc__cond"><div class="doc__label">CONDIÇÕES</div>
+        <p>Pagamento: ${pct}% na adjudicação e ${round(100 - pct)}% na entrega.${fechado ? '' : ' Valor final fechado na adjudicação.'}</p></div>
+      <div class="doc__sign">
+        <div>Aceito o presente orçamento - ${esc(p.cliente.nome)}<br>Data e assinatura</div>
+        <div>${esc(s.nome)}<br>Data e assinatura</div>
+      </div></div>`;
+  }
+
+  function orcamentoView({ a, b }) {
+    const p = projeto(a); const o = p?.opcoes.find((x) => x.id === b);
+    if (!o) return '<p>Orçamento não encontrado. <a href="#projetos">Voltar</a></p>';
+    const falta = !S.settings.nome || !S.settings.nif;
+    return `
+      <a href="#projeto/${p.id}" class="back">← ${esc(p.nome)}</a>
+      <div class="head"><div><h1>Orçamento</h1><p>${esc(o.nome)}</p></div>
+        <div class="row">${o.numero ? '' : `<button class="btn btn--ghost" data-act="numerar" data-p="${p.id}" data-o="${o.id}">Atribuir n.º ${proxNumero()}</button>`}
+        <button class="btn" data-act="imprimir" data-p="${p.id}" data-o="${o.id}">Imprimir ou guardar PDF</button></div></div>
+      ${falta ? '<p class="card" style="margin-bottom:16px;background:var(--blush)">Preenche os teus dados (nome, NIF, contactos) em <a href="#definicoes">Definições</a> para aparecerem no orçamento.</p>' : ''}
+      <div class="preview">${docHtml(p, o)}</div>`;
+  }
+  const proxNumero = () => `${String(S.settings.proximoNumero).padStart(3, '0')}/${new Date().getFullYear()}`;
+
+  /* ----- tempo ----- */
+  function registosTabela(regs, comProjeto = true) {
+    const dias = new Map();
+    regs.forEach((r) => { const k = iso(r.inicio); if (!dias.has(k)) dias.set(k, []); dias.get(k).push(r); });
+    return `<div class="table-wrap"><table>
+      <thead><tr><th>Início</th>${comProjeto ? '<th>Projeto</th>' : ''}<th>Etapa</th><th>Nota</th><th class="right">Duração</th><th></th></tr></thead>
+      <tbody>${[...dias.entries()].map(([d, rs]) => `<tr class="mod-row"><td colspan="${comProjeto ? 4 : 3}">${dShort(d + 'T12:00')}</td><td class="right num">${fdur(rs.reduce((s, r) => s + r.fim - r.inicio, 0))}</td><td></td></tr>` + rs.map((r) => {
+        const p = projeto(r.projetoId);
+        const et = p ? projEtapas(p) : [];
+        return `<tr>
+          <td class="num small">${hhmm(r.inicio)}</td>
+          ${comProjeto ? `<td>${esc(p?.nome || '-')}</td>` : ''}
+          <td><select data-reg="${r.id}" data-field="etapa">${et.map((e) => `<option value="${esc(e.key)}" ${e.key === r.etapa ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}<option value="outro" ${et.some((e) => e.key === r.etapa) ? '' : 'selected'}>Outro</option></select></td>
+          <td><input data-reg="${r.id}" data-field="nota" value="${esc(r.nota)}" placeholder="-"></td>
+          <td class="w-num"><input data-reg="${r.id}" data-field="duracao" value="${fdur(r.fim - r.inicio)}" style="text-align:right" title="h:mm"></td>
+          <td class="w-xs"><button class="icon-btn" data-act="apagar-registo" data-id="${r.id}" title="Apagar registo">✕</button></td></tr>`;
+      }).join('')).join('')}</tbody></table></div>`;
+  }
+
+  function tempo() {
+    const desde = { semana: weekStart(), mes: monthStart(), tudo: 0 }[ui.tempoPeriodo];
+    const regs = S.registos.filter((r) => r.inicio >= desde && (!ui.tempoProj || r.projetoId === ui.tempoProj)).sort((a, b) => b.inicio - a.inicio);
+    const total = H(regs.reduce((s, r) => s + r.fim - r.inicio, 0));
+    const porProj = new Map();
+    regs.forEach((r) => porProj.set(r.projetoId, (porProj.get(r.projetoId) || 0) + H(r.fim - r.inicio)));
+    const lista = S.projetos.filter((p) => p.estado !== 'perdido');
+    const projSel = projeto(ui.tempoManual) || lista[0];
+    return `
+      <div class="head"><div><h1>Tempo</h1><p>Tudo o que registaste, com o contador ou à mão.</p></div></div>
+      <div class="grid grid--2">
+        <div class="card"><h2>Adicionar tempo à mão</h2>
+          ${lista.length ? `<form class="form" data-form="registo">
+            ${field('Projeto', `<select name="projetoId" data-act-change="manual-proj">${lista.map((p) => `<option value="${p.id}" ${p === projSel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`)}
+            ${field('Etapa', `<select name="etapa">${projEtapas(projSel).map((e) => `<option value="${esc(e.key)}">${esc(e.nome)}</option>`).join('')}<option value="outro">Outro</option></select>`)}
+            ${field('Dia', `<input type="date" name="dia" value="${iso(Date.now())}" required>`)}
+            ${field('Hora de início', `<input type="time" name="hora" value="09:00" required>`)}
+            ${field('Duração (h:mm ou horas)', '<input name="duracao" placeholder="1:30" required>')}
+            ${field('Nota', '<input name="nota" placeholder="Opcional">')}
+            <div class="full"><button class="btn">Adicionar</button></div>
+          </form>` : '<p class="muted">Cria primeiro um projeto.</p>'}
+        </div>
+        <div class="card"><h2>Resumo</h2>
+          <div class="kpi__value">${fh(total)}</div>
+          <table style="margin-top:12px"><tbody>${[...porProj.entries()].sort((a, b) => b[1] - a[1]).map(([pid, h]) => `<tr><td>${esc(projeto(pid)?.nome || '-')}</td><td class="right num">${fh(h)}</td></tr>`).join('') || '<tr><td class="muted">Sem registos neste período.</td></tr>'}</tbody></table>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Registos</h2>
+          <div class="row">
+            <select data-ui="tempoProj" style="width:auto"><option value="">Todos os projetos</option>${S.projetos.map((p) => `<option value="${p.id}" ${ui.tempoProj === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+            <select data-ui="tempoPeriodo" style="width:auto">${[['semana', 'Esta semana'], ['mes', 'Este mês'], ['tudo', 'Tudo']].map(([v, l]) => `<option value="${v}" ${ui.tempoPeriodo === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </div></div>
+        ${regs.length ? registosTabela(regs) : '<p class="muted">Sem registos neste período.</p>'}
+      </div>`;
+  }
+
+  /* ----- base de orçamentos ----- */
+  function base() {
+    const s = S.settings;
+    return `
+      <div class="head"><div><h1>Base de orçamentos</h1><p>Valores, módulos e pacotes que usas para orçamentar. A coluna "real" mostra a média dos projetos entregues.</p></div></div>
+      <div class="card"><h2>Valores base</h2>
+        <div class="form">
+          ${field('Valor/hora do projeto (€)', inp('settings.valorHora', 'num'))}
+          ${field('Valor/hora do serviço pontual (€)', inp('settings.valorHoraPontual', 'num'))}
+          ${field('Pagamento na adjudicação (%)', inp('settings.adjudicacao', 'pct'))}
+          ${field('IVA (%)', inp('settings.iva', 'pct'))}
+          ${field('Validade do orçamento (dias)', inp('settings.validade', 'num'))}
+        </div>
+        <p class="small muted" style="margin-top:10px">Os projetos já criados guardam os valores do momento em que foram criados.</p>
+      </div>
+
+      <div class="head" style="margin:32px 0 16px"><h2>Módulos</h2><button class="btn btn--ghost" data-act="add-modulo">+ Módulo</button></div>
+      <div class="stack">${S.modulos.map((m, i) => {
+        const M = `modulos.${i}`;
+        const tMin = m.etapas.reduce((a, e) => a + (+e.min || 0), 0), tMax = m.etapas.reduce((a, e) => a + (+e.max || 0), 0);
+        return `<div class="card">
+          <div class="row"><div style="flex:1;min-width:220px">${inp(`${M}.nome`, 'text', 'style="font-weight:500"')}</div>
+            ${sel(`${M}.taxa`, [['projeto', 'Valor/hora do projeto'], ['pontual', 'Valor/hora pontual']], 'style="width:auto"')}
+            <button class="btn btn--danger btn--sm" data-act="apagar-modulo" data-i="${i}">Apagar</button></div>
+          <div class="table-wrap" style="margin-top:12px"><table>
+            <thead><tr><th>Etapa</th><th>O que inclui</th><th class="right">Mín. h</th><th class="right">Máx. h</th><th>Cobrada</th><th class="right">Real (média)</th><th></th></tr></thead>
+            <tbody>${m.etapas.map((e, k) => { const ap = aprendizagem(e.id); return `<tr>
+              <td>${inp(`${M}.etapas.${k}.nome`)}</td><td>${inp(`${M}.etapas.${k}.descricao`)}</td>
+              <td class="w-num">${inp(`${M}.etapas.${k}.min`, 'num')}</td><td class="w-num">${inp(`${M}.etapas.${k}.max`, 'num')}</td>
+              <td class="w-xs">${inp(`${M}.etapas.${k}.cobrada`, 'bool')}</td>
+              <td class="right num">${ap ? `${fh(ap.media)} <span class="small muted">(${ap.n})</span>` : '<span class="muted">-</span>'}</td>
+              <td class="w-xs"><button class="icon-btn" data-act="apagar-etapa" data-path="${M}.etapas" data-i="${k}" title="Apagar etapa">✕</button></td></tr>`; }).join('')}</tbody>
+            <tfoot><tr><td colspan="2">Total</td><td class="right num">${fh(tMin)}</td><td class="right num">${fh(tMax)}</td><td colspan="3"></td></tr></tfoot>
+          </table></div>
+          <button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="add-etapa" data-path="${M}.etapas">+ Etapa</button>
+        </div>`;
+      }).join('') || '<p class="muted">Sem módulos.</p>'}</div>
+
+      <div class="head" style="margin:32px 0 16px"><div><h2>Pacotes</h2><p>Combinações de módulos que propões aos clientes (as opções A, B...).</p></div><button class="btn btn--ghost" data-act="add-pacote">+ Pacote</button></div>
+      <div class="stack">${S.pacotes.map((k, i) => {
+        const K = `pacotes.${i}`;
+        const fake = { etapas: k.modulos.flatMap((mid) => { const m = S.modulos.find((x) => x.id === mid); return m ? m.etapas.map((e) => ({ ...e, taxa: m.taxa })) : []; }) };
+        const c = calc(fake, s);
+        return `<div class="card">
+          <div class="form">
+            ${field('Nome', inp(`${K}.nome`))}
+            ${field('Prazo', inp(`${K}.prazo`))}
+            <div class="row" style="align-items:flex-end;justify-content:flex-end"><button class="btn btn--danger btn--sm" data-act="apagar-pacote" data-i="${i}">Apagar</button></div>
+          </div>
+          <div class="row" style="margin-top:12px">${S.modulos.map((m) => `<label class="opt ${k.modulos.includes(m.id) ? 'is-on' : ''}"><input type="checkbox" data-pacote="${i}" data-mod="${m.id}" ${k.modulos.includes(m.id) ? 'checked' : ''}> ${esc(m.nome)}</label>`).join('')}</div>
+          <p style="margin-top:12px"><strong style="font-weight:500">${rng(c.vMin, c.vMax, eur)}</strong> <span class="muted">sem IVA · ${rng(c.hMin, c.hMax, fh)} cobradas · ${rng(c.tMin, c.tMax, fh)} no total</span></p>
+          <h3 style="margin-top:16px">Linhas do documento</h3>
+          <table style="margin-top:6px"><tbody>${k.linhas.map((l, j) => `<tr><td style="width:30%">${inp(`${K}.linhas.${j}.servico`)}</td><td>${inp(`${K}.linhas.${j}.descricao`)}</td><td class="w-xs"><button class="icon-btn" data-act="apagar-linha" data-path="${K}.linhas" data-i="${j}" title="Apagar linha">✕</button></td></tr>`).join('')}</tbody></table>
+          <button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="add-linha" data-path="${K}.linhas">+ Linha</button>
+        </div>`;
+      }).join('') || '<p class="muted">Sem pacotes.</p>'}</div>`;
+  }
+
+  /* ----- definições ----- */
+  function definicoes() {
+    const s = S.settings;
+    return `
+      <div class="head"><div><h1>Definições</h1></div></div>
+      <div class="card"><h2>Os teus dados</h2><p class="muted small" style="margin-top:4px">Aparecem no cabeçalho dos orçamentos.</p>
+        <div class="form" style="margin-top:12px">
+          ${field('Nome', inp('settings.nome'))}
+          ${field('NIF', inp('settings.nif'))}
+          ${field('Email', inp('settings.email'))}
+          ${field('Telefone', inp('settings.telefone'))}
+          ${field('Site', inp('settings.site'))}
+          ${field('Próximo n.º de orçamento', inp('settings.proximoNumero', 'num'))}
+        </div></div>
+      <div class="card" style="margin-top:16px"><h2>Guardar online (GitHub)</h2>
+        ${ghOn() ? `<p style="margin-top:6px">Ligado a <strong style="font-weight:500">${esc(gh.repo)}</strong> · ficheiro ${esc(gh.path || 'dados.json')}. Cada alteração fica guardada como um commit nesse repositório, por isso tens o histórico todo.</p>
+          <div class="row" style="margin-top:14px"><button class="btn btn--ghost" data-act="gh-tentar">Sincronizar agora</button><button class="btn btn--danger" data-act="gh-desligar">Desligar deste browser</button></div>`
+        : `<p class="muted" style="margin-top:6px">Os dados ficam num ficheiro num repositório <strong>privado</strong> teu. Funciona em qualquer computador: basta colar o token. O token fica só neste browser.</p>
+          <form class="form" data-form="gh" style="margin-top:12px">
+            ${field('Repositório (dono/nome)', `<input name="repo" required placeholder="o-teu-utilizador/nome-do-repositorio" value="${esc(gh?.repo || '')}">`)}
+            ${field('Ficheiro', `<input name="path" value="${esc(gh?.path || 'dados.json')}">`)}
+            ${field('Token do GitHub', '<input name="token" type="password" required autocomplete="off" placeholder="github_pat_…">', 'full')}
+            <div class="full"><button class="btn btn--gold">Ligar</button></div>
+          </form>
+          <p class="small muted" style="margin-top:10px">Cria o token em GitHub → Settings → Developer settings → Fine-grained tokens: dá acesso só a esse repositório, com a permissão <em>Contents: Read and write</em>.</p>`}
+      </div>
+      <div class="card" style="margin-top:16px"><h2>Cópia em ficheiro</h2>
+        <p class="muted" style="margin-top:6px">${ghOn() ? 'Opcional: o GitHub já guarda o histórico.' : 'Sem o GitHub ligado, os dados ficam só neste browser. Se limpares os dados do browser, perdes o que não exportaste.'}</p>
+        <p class="small muted" style="margin-top:6px">Última cópia: ${s.ultimaCopia ? dLong(s.ultimaCopia) : 'nunca'}</p>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" data-act="exportar">Exportar cópia (.json)</button>
+          <button class="btn btn--ghost" data-act="importar">Importar cópia</button>
+          <button class="btn btn--danger" data-act="apagar-tudo">Apagar todos os dados</button>
+        </div></div>`;
+  }
+
+  /* ---------- ações ---------- */
+  function novoProjeto() {
+    const s = S.settings;
+    const p = {
+      id: uid(), nome: 'Novo projeto', cliente: { nome: '', morada: '', nif: '', contacto: '' },
+      estado: 'proposta', criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
+      pagamentos: { adjudicacao: false, final: false }, notas: '',
+      valores: { valorHora: s.valorHora, valorHoraPontual: s.valorHoraPontual, adjudicacao: s.adjudicacao, iva: s.iva },
+    };
+    S.projetos.unshift(p); save(); location.hash = `#projeto/${p.id}`;
+  }
+  function opcaoDePacote(k) {
+    const etapas = [];
+    k.modulos.forEach((mid) => {
+      const m = S.modulos.find((x) => x.id === mid); if (!m) return;
+      m.etapas.forEach((e) => etapas.push({ id: uid(), baseId: e.id, modulo: m.nome, taxa: m.taxa, nome: e.nome, descricao: e.descricao, min: e.min, max: e.max, cobrada: e.cobrada }));
+    });
+    return { id: uid(), nome: k.nome, prazo: k.prazo, numero: '', data: '', etapas, linhas: k.linhas.map((l) => ({ ...l })) };
+  }
+  function comecar(projetoId, etapa, nota) {
+    if (S.timer) pararTimer();
+    S.timer = { projetoId, etapa, inicio: Date.now(), nota: nota || '' };
+    S.timerSel = { projetoId, etapa };
+    const p = projeto(projetoId);
+    if (p && p.estado === 'ganho') p.estado = 'curso';
+    save(); render(); toast('Contador a correr');
+  }
+  function pararTimer() {
+    const t = S.timer; if (!t) return;
+    const fim = Date.now();
+    if (fim - t.inicio >= 60000) S.registos.push({ id: uid(), projetoId: t.projetoId, etapa: t.etapa, inicio: t.inicio, fim, nota: t.nota });
+    S.timer = null; save();
+    toast(fim - t.inicio >= 60000 ? `Registado: ${fdur(fim - t.inicio)}` : 'Menos de 1 minuto, não foi registado');
+  }
+  function exportar() {
+    S.settings.ultimaCopia = Date.now(); save();
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `cp-admin-${iso(Date.now())}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    render();
+  }
+  function importar() {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = async () => {
+      try {
+        const d = JSON.parse(await f.files[0].text());
+        if (!d || d.version !== 1 || !Array.isArray(d.projetos)) throw new Error();
+        if (hasData() && !confirm('Isto substitui todos os dados atuais por os do ficheiro. Continuar?')) return;
+        const b = blank();
+        S = { ...b, ...d, settings: { ...b.settings, ...d.settings } }; save(); render(); toast('Dados importados');
+      } catch { alert('Este ficheiro não parece ser uma cópia válida.'); }
+    };
+    f.click();
+  }
+  let toastT;
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('is-on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), 2200); }
+
+  const acts = {
+    'novo-projeto': novoProjeto,
+    zero: () => { S.modulos.push({ id: uid(), nome: 'Módulo 1', taxa: 'projeto', etapas: [] }); save(); location.hash = '#base'; render(); },
+    importar, exportar,
+    'apagar-tudo': () => { if (confirm(ghOn() ? 'Apagar todos os dados? Também são apagados online (o histórico do GitHub mantém as versões anteriores).' : 'Apagar todos os dados deste browser? Não dá para desfazer.')) { S = blank(); save(); location.hash = '#painel'; render(); } },
+    'gh-usar-online': async () => { ghSha = null; ghStatus = 'loading'; await ghPull(); toast('Dados online carregados'); },
+    'gh-manter': async () => {
+      try { const res = await ghGet(); ghSha = res ? res.sha : null; ghStatus = 'saving'; await ghPush(); toast('Dados deste computador guardados online'); } catch (e) { setSync('erro', e.message); }
+    },
+    'gh-tentar': async () => { if (ghStatus === 'erro' && dirty) { setSync('saving'); await ghPush(); } else await ghPull(); },
+    'gh-desligar': () => {
+      if (!confirm('Desligar o GitHub deste browser? Os dados online ficam intactos; neste browser fica só uma cópia local.')) return;
+      localStorage.removeItem(GHKEY); gh = null; ghSha = null; setSync('off'); render();
+    },
+    filtro: (d) => { ui.filtro = d.v; render(); },
+    comecar: () => comecar(S.timerSel.projetoId, S.timerSel.etapa, $('#timer-nota')?.value.trim()),
+    'comecar-aqui': (d) => { const e = projEtapas(projeto(d.p)); comecar(d.p, S.timerSel.projetoId === d.p ? S.timerSel.etapa : e[0]?.key || 'outro'); },
+    parar: () => { pararTimer(); render(); },
+    'apagar-projeto': (d) => {
+      const n = regsDe(d.p).length;
+      if (!confirm(`Apagar este projeto${n ? ` e os ${n} registos de tempo` : ''}?`)) return;
+      S.projetos = S.projetos.filter((p) => p.id !== d.p); S.registos = S.registos.filter((r) => r.projetoId !== d.p);
+      if (S.timer?.projetoId === d.p) S.timer = null;
+      save(); location.hash = '#projetos';
+    },
+    'ver-opcao': (d) => { vista[d.p] = d.o; render(); },
+    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (p.estado === 'proposta') p.estado = 'ganho'; save(); render(); toast('Opção adjudicada'); },
+    'apagar-opcao': (d) => { if (!confirm('Apagar esta opção?')) return; const p = projeto(d.p); p.opcoes = p.opcoes.filter((o) => o.id !== d.o); if (p.opcaoId === d.o) p.opcaoId = null; delete vista[d.p]; save(); render(); },
+    'add-etapa': (d) => { const arr = getAt(d.path); const last = arr[arr.length - 1]; arr.push({ id: uid(), baseId: null, modulo: last?.modulo || '', taxa: last?.taxa || 'projeto', nome: 'Nova etapa', descricao: '', min: 0, max: 0, cobrada: true }); save(); render(); },
+    'apagar-etapa': (d) => { getAt(d.path).splice(+d.i, 1); save(); render(); },
+    'add-linha': (d) => { getAt(d.path).push({ servico: '', descricao: '' }); save(); render(); },
+    'apagar-linha': (d) => { getAt(d.path).splice(+d.i, 1); save(); render(); },
+    'add-modulo': () => { S.modulos.push({ id: uid(), nome: 'Novo módulo', taxa: 'projeto', etapas: [] }); save(); render(); },
+    'apagar-modulo': (d) => { if (!confirm('Apagar este módulo da base? Os projetos já criados não mudam.')) return; const m = S.modulos.splice(+d.i, 1)[0]; S.pacotes.forEach((k) => { k.modulos = k.modulos.filter((x) => x !== m.id); }); save(); render(); },
+    'add-pacote': () => { S.pacotes.push({ id: uid(), nome: 'Novo pacote', prazo: '', modulos: [], linhas: [] }); save(); render(); },
+    'apagar-pacote': (d) => { if (!confirm('Apagar este pacote?')) return; S.pacotes.splice(+d.i, 1); save(); render(); },
+    'apagar-registo': (d) => { if (!confirm('Apagar este registo?')) return; S.registos = S.registos.filter((r) => r.id !== d.id); save(); render(); },
+    numerar: (d) => { const o = projeto(d.p).opcoes.find((x) => x.id === d.o); o.numero = proxNumero(); o.data = iso(Date.now()); S.settings.proximoNumero += 1; save(); render(); },
+    imprimir: (d) => {
+      const p = projeto(d.p); const o = p.opcoes.find((x) => x.id === d.o);
+      $('#print').innerHTML = docHtml(p, o);
+      document.body.classList.add('printing');
+      const prev = document.title; document.title = `Orçamento ${o.numero || ''} ${p.cliente.nome}`.replace(/\//g, '-').trim();
+      window.print();
+      document.title = prev; document.body.classList.remove('printing');
+    },
+  };
+
+  /* ---------- eventos ---------- */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]');
+    if (a && a.tagName !== 'SELECT') { e.preventDefault(); acts[a.dataset.act]?.(a.dataset); return; }
+    const g = e.target.closest('[data-go]');
+    if (g && !e.target.closest('input,select,button,a')) location.hash = g.dataset.go;
+  });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.dataset.set) {
+      const t = el.dataset.type; let v;
+      if (t === 'bool') v = el.checked;
+      else if (t === 'num') v = parseFloat(el.value) || 0;
+      else if (t === 'numnull') v = el.value === '' ? null : parseFloat(el.value) || 0;
+      else if (t === 'pct') v = (parseFloat(el.value) || 0) / 100;
+      else v = el.value;
+      setAt(el.dataset.set, v); save(); rerender(); return;
+    }
+    if (el.dataset.timer) { S.timerSel[el.dataset.timer] = el.value; if (el.dataset.timer === 'projetoId') S.timerSel.etapa = ''; save(); renderTimer(); return; }
+    if (el.dataset.ui) { ui[el.dataset.ui] = el.value; render(); return; }
+    if (el.dataset.pacote) {
+      const k = S.pacotes[+el.dataset.pacote];
+      k.modulos = el.checked ? S.modulos.map((m) => m.id).filter((id) => id === el.dataset.mod || k.modulos.includes(id)) : k.modulos.filter((x) => x !== el.dataset.mod);
+      save(); render(); return;
+    }
+    if (el.dataset.reg) {
+      const r = S.registos.find((x) => x.id === el.dataset.reg); if (!r) return;
+      if (el.dataset.field === 'duracao') { const ms = parseDur(el.value); if (ms == null) { el.value = fdur(r.fim - r.inicio); return; } r.fim = r.inicio + ms; }
+      else r[el.dataset.field] = el.value;
+      save(); rerender(); return;
+    }
+    if (el.dataset.actChange === 'add-opcao' && el.value) {
+      const p = projeto(el.dataset.p);
+      const k = S.pacotes.find((x) => x.id === el.value);
+      const o = k ? opcaoDePacote(k) : { id: uid(), nome: 'Nova opção', prazo: '', numero: '', data: '', etapas: [], linhas: [] };
+      p.opcoes.push(o); vista[p.id] = o.id; save(); render(); return;
+    }
+    if (el.dataset.actChange === 'manual-proj') { ui.tempoManual = el.value; render(); }
+  });
+
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-form="registo"]'); if (!f) return;
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    const ms = parseDur(d.duracao);
+    if (!ms) { alert('Escreve a duração como 1:30 ou 1,5.'); return; }
+    const inicio = new Date(`${d.dia}T${d.hora}`).getTime();
+    S.registos.push({ id: uid(), projetoId: d.projetoId, etapa: d.etapa, inicio, fim: inicio + ms, nota: d.nota.trim() });
+    ui.tempoManual = d.projetoId;
+    save(); render(); toast(`Adicionado: ${fdur(ms)}`);
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const f = e.target.closest('[data-form="gh"]'); if (!f) return;
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    gh = { repo: d.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''), path: d.path.trim() || 'dados.json', token: d.token.trim() };
+    setSync('loading');
+    try {
+      const res = await ghGet();
+      if (res) {
+        if (hasData() && !confirm('Já existem dados online. Carregar os dados online e substituir os deste browser?')) { gh = null; setSync('off'); return; }
+        ghSha = res.sha; S = res.data; localStorage.setItem(KEY, JSON.stringify(S));
+        toast('Ligado. Dados online carregados');
+      } else {
+        ghSha = null; localStorage.setItem(GHKEY, JSON.stringify(gh));
+        ghStatus = 'saving'; await ghPush();
+        if (ghStatus !== 'ok') throw new Error(ghErr || 'Não foi possível criar o ficheiro');
+        toast('Ligado. Dados enviados para o GitHub');
+      }
+      localStorage.setItem(GHKEY, JSON.stringify(gh)); setSync('ok'); render();
+    } catch (err) {
+      gh = null; localStorage.removeItem(GHKEY); setSync('off');
+      alert(`Não foi possível ligar: ${err.message}. Confirma o nome do repositório e as permissões do token.`);
+    }
+  });
+
+  // outro separador alterou os dados (ex.: contador)
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { S = load(); render(); } });
+  // ao voltar à página, vai buscar alterações feitas noutro computador
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && ghStatus === 'ok' && !dirty && !inFlight) ghPull({ quiet: true });
+    if (document.visibilityState === 'hidden' && pushT) { clearTimeout(pushT); ghPush(); }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (pushT) { clearTimeout(pushT); ghPush(); }
+    if (ghStatus === 'saving' || ghStatus === 'erro') { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+  render();
+  if (ghOn()) ghPull(); else setSync('off');
+})();
