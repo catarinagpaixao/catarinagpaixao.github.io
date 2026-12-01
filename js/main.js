@@ -175,6 +175,43 @@
     viewport.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
 
     goTo(0);
+
+    // Ajusta a largura dos cartões para a secção caber no ecrã sem mudar a proporção das imagens
+    const block = projectsSection.querySelector('.block');
+    const head = projectsSection.querySelector('.head');
+    const mobile = window.matchMedia('(max-width: 760px)');
+    const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]) || 0;
+
+    function fitProjects() {
+      const avail = projectsSection.clientHeight
+        - px(projectsSection, 'paddingTop') - px(projectsSection, 'paddingBottom')
+        - px(block, 'paddingTop') - px(block, 'paddingBottom')
+        - head.offsetHeight - px(head, 'marginBottom')
+        - px(viewport, 'paddingTop') - 4;
+      const rows = mobile.matches ? 2 : 1;
+      const grid = slides[current].querySelector('.projects');
+      const rowGap = px(grid, 'rowGap');
+      const colGap = px(grid, 'columnGap');
+      slider.style.removeProperty('--projects-w');
+      for (let pass = 0; pass < 3; pass++) {
+        let extra = 0, padX = 0;
+        slides.forEach((s) => s.querySelectorAll('.project').forEach((card) => {
+          const img = card.querySelector('.project__img');
+          extra = Math.max(extra, card.offsetHeight - img.offsetHeight);
+          padX = card.offsetWidth - img.offsetWidth;
+        }));
+        const perRow = (avail - rowGap * (rows - 1)) / rows;
+        const imgW = Math.max(160, (perRow - extra) * 1.6);
+        const width = rows === 2 ? imgW + padX : (imgW + padX) * 2 + colGap;
+        slider.style.setProperty('--projects-w', Math.floor(width) + 'px');
+      }
+    }
+
+    let fitTimer;
+    const scheduleFit = () => { cancelAnimationFrame(fitTimer); fitTimer = requestAnimationFrame(fitProjects); };
+    window.addEventListener('resize', scheduleFit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
+    fitProjects();
   }
 
   const qas = Array.from(document.querySelectorAll('.qa'));
