@@ -493,7 +493,7 @@
 
   /* ----- documento de orçamento ----- */
   /* ----- edição dentro dos documentos ----- */
-  const PERMITIDAS = { P: 'p', DIV: 'p', UL: 'ul', OL: 'ol', LI: 'li', STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', BR: 'br', H2: 'h3', H3: 'h3', H4: 'h3' };
+  const PERMITIDAS = { P: 'p', DIV: 'p', UL: 'ul', OL: 'ol', LI: 'li', STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', BR: 'br', H2: 'h3', H3: 'h3', H4: 'h3', TABLE: 'table', THEAD: 'thead', TBODY: 'tbody', TR: 'tr', TH: 'th', TD: 'td' };
   function limpa(html) {
     const t = document.createElement('template'); t.innerHTML = html || '';
     const out = document.createElement('div');
@@ -504,6 +504,8 @@
       if (!tag) { walk(n, dest); return; }
       // evita parágrafos dentro de parágrafos
       if (tag === 'p' && dest.closest && dest.closest('p,li,h3')) { walk(n, dest); return; }
+      // tabelas: só a estrutura (sem tabelas dentro de células)
+      if (tag === 'table' && dest.closest && dest.closest('table')) { walk(n, dest); return; }
       const el = document.createElement(tag); dest.appendChild(el); walk(n, el);
     });
     walk(t.content, out);
@@ -587,6 +589,13 @@
       <button data-cmd="p" title="Parágrafo">¶</button>
       <button data-cmd="insertUnorderedList" title="Lista"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg></button>
       <button data-cmd="insertOrderedList" title="Lista numerada">1.</button>
+      <button data-cmd="tabela" title="Inserir tabela"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button>
+    </div>
+    <div class="fmt fmt--tab" style="margin-top:8px" hidden>
+      <button data-cmd="lin+" title="Acrescentar linha">+ Linha</button>
+      <button data-cmd="col+" title="Acrescentar coluna">+ Coluna</button>
+      <button data-cmd="lin-" title="Apagar linha">− Linha</button>
+      <button data-cmd="col-" title="Apagar coluna">− Coluna</button>
     </div></div>`;
 
   function orcamentoView({ a, b }) {
@@ -982,8 +991,52 @@
     if (!ativo || !ativo.matches('[data-rt]')) return;
     const c = b.dataset.cmd;
     if (c === 'h3' || c === 'p') document.execCommand('formatBlock', false, c);
+    else if (c === 'tabela') {
+      const cel = (t) => `<${t}><br></${t}>`.repeat(3);
+      document.execCommand('insertHTML', false, `<table><thead><tr>${cel('th')}</tr></thead><tbody><tr>${cel('td')}</tr><tr>${cel('td')}</tr></tbody></table><p><br></p>`);
+    } else if (/^(lin|col)[+-]$/.test(c)) tabelaOp(ativo, c);
     else document.execCommand(c);
+    atualizaBarra();
   });
+
+  // célula onde está o cursor
+  const celulaAtual = () => { const n = getSelection().anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest('td,th'); };
+  function tabelaOp(rt, op) {
+    const cel = celulaAtual(); if (!cel || !rt.contains(cel)) return;
+    const tr = cel.parentElement, table = cel.closest('table');
+    const idx = [...tr.children].indexOf(cel);
+    const vazia = (tag) => { const x = document.createElement(tag); x.innerHTML = '<br>'; return x; };
+    let destino = cel;
+    if (op === 'lin+') {
+      const novo = document.createElement('tr');
+      [...tr.children].forEach(() => novo.appendChild(vazia('td')));
+      if (tr.parentElement.tagName === 'THEAD') { let tb = table.tBodies[0]; if (!tb) tb = table.appendChild(document.createElement('tbody')); tb.prepend(novo); } else tr.after(novo);
+      destino = novo.children[idx];
+    } else if (op === 'lin-') {
+      if (tr.parentElement.tagName === 'THEAD') return;
+      if (table.tBodies[0].rows.length <= 1) return;
+      const vizinha = tr.previousElementSibling || tr.nextElementSibling;
+      tr.remove();
+      destino = vizinha && vizinha.children[idx];
+    } else if (op === 'col+') {
+      [...table.rows].forEach((r) => { const ref = r.children[idx]; const x = vazia(r.parentElement.tagName === 'THEAD' ? 'th' : 'td'); ref ? ref.after(x) : r.appendChild(x); });
+      destino = tr.children[idx + 1];
+    } else if (op === 'col-') {
+      if (tr.children.length <= 1) return;
+      [...table.rows].forEach((r) => r.children[idx]?.remove());
+      destino = tr.children[Math.max(idx - 1, 0)];
+    }
+    // o cursor fica numa célula que continua a existir
+    if (destino) { const r = document.createRange(); r.selectNodeContents(destino); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    setAt(rt.dataset.rt, rt.innerHTML); saveSoft();
+  }
+  // os botões de linhas/colunas só aparecem com o cursor numa tabela
+  function atualizaBarra() {
+    const cel = celulaAtual();
+    const on = !!(cel && cel.closest('[data-rt]'));
+    document.querySelectorAll('.fmt--tab').forEach((b) => { b.hidden = !on; });
+  }
+  document.addEventListener('selectionchange', atualizaBarra);
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* sem suporte */ }
 
   document.addEventListener('click', (e) => {
