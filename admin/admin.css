@@ -154,6 +154,8 @@ td.w-xs { width: 44px; text-align: center; }
 .tag--ok { background: #E5F0E8; color: var(--ok); }
 .tag--warn { background: #F7EDD7; color: var(--warn); }
 .tag--bad { background: #F7E4DF; color: var(--bad); }
+.txt-bad { color: var(--bad); }
+.txt-warn { color: var(--warn); }
 
 /* barra horas reais vs orçadas */
 .bar { position: relative; height: 8px; background: #EFEAE3; border-radius: 99px; overflow: hidden; min-width: 80px; }

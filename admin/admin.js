@@ -308,7 +308,76 @@
     if (real >= min) return '<span class="tag tag--warn">Dentro, perto do limite</span>';
     return '<span class="tag tag--ok">Dentro do orçamentado</span>';
   }
-  const tagEstado = (e) => `<span class="tag tag--${e}">${esc((ESTADOS.find((x) => x[0] === e) || [, e])[1])}</span>`;
+  // muda a fase e guarda o dia em que mudou
+  function setEstado(p, e) {
+    if (!e || p.estado === e) return;
+    p.estado = e; (p.historico ||= []).push({ estado: e, data: Date.now() });
+  }
+  const nomeEstado = (e) => (ESTADOS.find((x) => x[0] === e) || [, e])[1];
+  const dCurta = (d) => new Date(d).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' });
+  const diaDe = (s) => new Date(s + 'T12:00');
+  const diasAte = (d) => { const a = new Date(); a.setHours(12, 0, 0, 0); return Math.round((d - a) / 864e5); };
+
+  // prazo mínimo a partir do texto do prazo (ex.: "4 a 6 semanas", "30 dias úteis", "2 meses")
+  function prazoMinimo(txt) {
+    const m = String(txt || '').toLowerCase().match(/(\d+)\s*(?:(?:a|-|–|até)\s*\d+\s*)?(dias?\s*úteis|dias?|semanas?|m[eê]s(?:es)?)/);
+    if (!m) return null;
+    const n = +m[1], u = m[2];
+    return { n, unidade: u.startsWith('dia') ? (u.includes('úteis') ? 'uteis' : 'dias') : u.startsWith('semana') ? 'semanas' : 'meses' };
+  }
+  function somaPrazo(inicio, pz) {
+    const d = new Date(inicio);
+    if (pz.unidade === 'dias') d.setDate(d.getDate() + pz.n);
+    else if (pz.unidade === 'semanas') d.setDate(d.getDate() + pz.n * 7);
+    else if (pz.unidade === 'meses') d.setMonth(d.getMonth() + pz.n);
+    else { let k = pz.n; while (k > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) k--; } }
+    return d;
+  }
+  // entrega prevista: data de adjudicação + prazo mínimo da opção adjudicada
+  function entregaPrevista(p) {
+    const o = p.opcaoId && p.opcoes.find((x) => x.id === p.opcaoId);
+    if (!o || !p.adjudicadoEm) return null;
+    const pz = prazoMinimo(o.prazo);
+    return pz ? somaPrazo(diaDe(p.adjudicadoEm), pz) : null;
+  }
+  function tagPrazo(p) {
+    if (!ATIVOS.includes(p.estado)) return '';
+    const d = entregaPrevista(p); if (!d) return '';
+    const n = diasAte(d);
+    const cls = n < 0 ? 'tag--bad' : n <= 7 ? 'tag--warn' : '';
+    const txt = n < 0 ? `${-n} dia${n === -1 ? '' : 's'} em atraso` : n === 0 ? 'Entrega hoje' : `Faltam ${n} dia${n === 1 ? '' : 's'}`;
+    return `<span class="tag ${cls}" title="Entrega prevista a ${dLong(d)}">${txt}</span>`;
+  }
+  function tagProximo(p) {
+    const x = p.proximo; if (!x || !x.texto) return '';
+    const n = x.data ? diasAte(diaDe(x.data)) : null;
+    const cls = n == null ? 'muted' : n < 0 ? 'txt-bad' : n <= 0 ? 'txt-warn' : 'muted';
+    return `<div class="small ${cls}">→ ${esc(x.texto)}${x.data ? ' · ' + dCurta(diaDe(x.data)) : ''}</div>`;
+  }
+
+  // versões da proposta: cópia do que o cliente recebeu em cada envio
+  const conteudoProposta = (p) => JSON.parse(JSON.stringify({ nome: p.nome, cliente: p.cliente, proposta: p.proposta || null, opcoes: p.opcoes, precoFinal: p.precoFinal, valores: p.valores }));
+  const ultimaVersao = (p) => (p.versoes || [])[(p.versoes || []).length - 1] || null;
+  const temAlteracoes = (p) => { const v = ultimaVersao(p); return !!v && JSON.stringify(conteudoProposta(p)) !== JSON.stringify(v.conteudo); };
+  // mostra um documento tal como estava numa versão (troca o projeto só durante o render)
+  function comVersao(p, v, fn) {
+    const i = S.projetos.indexOf(p); const tmp = { ...p, ...JSON.parse(JSON.stringify(v.conteudo)) };
+    S.projetos[i] = tmp;
+    try { return fn(tmp); } finally { S.projetos[i] = p; }
+  }
+  function versoesHtml(p) {
+    const vs = p.versoes || [];
+    const alt = temAlteracoes(p);
+    return `${vs.length ? `<table><tbody>${vs.map((v, k) => `<tr>
+        <td><strong style="font-weight:500">v${k + 1}</strong></td>
+        <td class="small muted">Enviada a ${dLong(v.data)}</td>
+        <td class="right"><a class="btn btn--ghost btn--sm" href="#versao/${p.id}/${k + 1}">Ver</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ainda não marcaste a proposta como enviada.</p>'}
+      ${alt ? `<p class="small txt-warn" style="margin-top:10px">Há alterações desde a v${vs.length} que o cliente ainda não recebeu.</p>` : ''}
+      <div class="row" style="margin-top:12px">${!vs.length ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar como enviada (v1)</button>`
+        : alt ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar nova versão como enviada (v${vs.length + 1})</button>` : ''}</div>`;
+  }
+
+  const tagEstado = (e) => `<span class="tag tag--${e}">${esc(nomeEstado(e))}</span>`;
 
   /* ---------- render ---------- */
   const view = $('#view');
@@ -323,11 +392,11 @@
     if (document.body.classList.contains('locked') || !gh) return;
     const r = route();
     document.querySelectorAll('[data-tab]').forEach((t) => {
-      const map = { projeto: 'projetos', orcamento: 'projetos', proposta: 'projetos', modelo: 'base' };
+      const map = { projeto: 'projetos', orcamento: 'projetos', proposta: 'projetos', versao: 'projetos', modelo: 'base' };
       t.classList.toggle('is-on', t.dataset.tab === (map[r.name] || r.name));
     });
     renderTimer();
-    const fn = { painel, projetos, projeto: projetoView, orcamento: orcamentoView, proposta: propostaView, modelo: modeloView, tempo, base, definicoes }[r.name] || painel;
+    const fn = { painel, projetos, projeto: projetoView, orcamento: orcamentoView, proposta: propostaView, versao: versaoView, modelo: modeloView, tempo, base, definicoes }[r.name] || painel;
     view.innerHTML = fn(r);
   }
 
@@ -406,6 +475,12 @@
     const lembrete = !ghOn() && (!copia || Date.now() - copia > 14 * 864e5);
 
     const recentes = [...S.registos].sort((a, b) => b.inicio - a.inicio).slice(0, 6);
+    // próximos passos: com data primeiro (por ordem), sem data no fim
+    const fimSemana = weekStart() + 7 * 864e5;
+    const passos = S.projetos.filter((p) => p.proximo?.texto && !['perdido', 'concluido'].includes(p.estado))
+      .sort((a, b) => (a.proximo.data || '9999').localeCompare(b.proximo.data || '9999'));
+    const estaSemana = passos.filter((p) => p.proximo.data && diaDe(p.proximo.data).getTime() < fimSemana);
+    const resto = passos.length - estaSemana.length;
     return `
       <div class="head"><div><h1>Painel</h1><p>${dLong(Date.now())}</p></div>
         <button class="btn" data-act="novo-projeto">Novo projeto</button></div>
@@ -415,6 +490,13 @@
         <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${oport.length} oportunidade${oport.length === 1 ? '' : 's'} em aberto</div></div>
         <div class="card"><div class="kpi__label">Por receber${S.projetos.some((p) => temIva(p.valores)) ? ' (sem IVA)' : ''}</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
         <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues, a orçar a ${eur(S.settings.valorHora)}</div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h2>A fazer esta semana</h2>
+        ${estaSemana.length ? `<table><tbody>${estaSemana.map((p) => { const n = diasAte(diaDe(p.proximo.data)); return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
+          <td class="small num ${n < 0 ? 'txt-bad' : n === 0 ? 'txt-warn' : 'muted'}" style="width:120px">${n < 0 ? 'Atrasado · ' : n === 0 ? 'Hoje · ' : ''}${dCurta(diaDe(p.proximo.data))}</td>
+          <td>${esc(p.proximo.texto)}<div class="small muted">${esc(p.nome)}</div></td>
+          <td class="right">${tagEstado(p.estado)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Nada marcado para esta semana.</p>'}
+        ${resto ? `<p class="small muted" style="margin-top:8px">Mais ${resto} próximo${resto === 1 ? '' : 's'} passo${resto === 1 ? '' : 's'} para depois${passos.some((p) => !p.proximo.data) ? ' ou sem data' : ''}.</p>` : ''}
       </div>
       <div class="grid grid--2" style="margin-top:16px">
         <div class="card"><h2>Projetos ativos</h2>
@@ -430,7 +512,7 @@
     const c = calc(opcaoAtiva(p), p.valores);
     const real = horasReais(p.id);
     return `<div data-go="#projeto/${p.id}" class="card--link" style="cursor:pointer">
-      <div class="row" style="justify-content:space-between"><strong style="font-weight:500">${esc(p.nome)}</strong><span class="small num">${fh(real)} / ${rng(c.tMin, c.tMax, fh)}</span></div>
+      <div class="row" style="justify-content:space-between"><strong style="font-weight:500">${esc(p.nome)} ${tagPrazo(p)}</strong><span class="small num">${fh(real)} / ${rng(c.tMin, c.tMax, fh)}</span></div>
       <div style="margin-top:6px">${bar(real, c.tMin, c.tMax)}</div></div>`;
   }
 
@@ -446,17 +528,18 @@
       <div class="options" style="margin-bottom:16px">${FILTROS.map(([v, l, fases]) => `<button class="opt ${atual[0] === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l} <span class="muted">(${doFiltro(fases).length})</span></button>`).join('')}</div>
       <div class="card table-wrap">
         ${lista.length ? `<table>
-          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">orçamentado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th></tr></thead>
+          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">orçamentado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th><th>Entrega</th></tr></thead>
           <tbody>${lista.map((p) => {
             const c = calc(opcaoAtiva(p), p.valores); const real = horasReais(p.id); const pr = preco(p);
             return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
-              <td><strong style="font-weight:500">${esc(p.nome)}</strong><div class="small muted">${esc(p.cliente.nome)}${opcaoAtiva(p) ? ' · ' + esc(opcaoAtiva(p).nome) : ''}</div></td>
-              <td>${tagEstado(p.estado)}</td>
+              <td><strong style="font-weight:500">${esc(p.nome)}</strong><div class="small muted">${esc(p.cliente.nome)}${opcaoAtiva(p) ? ' · ' + esc(opcaoAtiva(p).nome) : ''}</div>${tagProximo(p)}</td>
+              <td>${tagEstado(p.estado)}${temAlteracoes(p) && p.estado === 'proposta' ? '<div class="small txt-warn" style="margin-top:4px">Alterada</div>' : ''}</td>
               <td class="right num">${rng(c.tMin, c.tMax, fh)}</td>
               <td class="right num">${fh(real)}</td>
               <td>${bar(real, c.tMin, c.tMax)}</td>
               <td class="right num">${rng(pr.min, pr.max, eur)}</td>
-              <td class="right num">${real ? eur(pr.mid / real) : '-'}</td></tr>`;
+              <td class="right num">${real ? eur(pr.mid / real) : '-'}</td>
+              <td>${tagPrazo(p) || '<span class="muted">-</span>'}</td></tr>`;
           }).join('')}</tbody></table>` : '<p class="muted">Nada para mostrar neste filtro.</p>'}
       </div>`;
   }
@@ -514,6 +597,19 @@
         <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${real ? eur(pr.mid / real) : '-'}</div><div class="kpi__sub">orçamentado a ${eur(p.valores.valorHora)}/h</div></div>
       </div>
 
+      <div class="grid grid--2" style="margin-bottom:16px">
+        <div class="card"><h2>Próximo passo</h2>
+          <div class="form">
+            ${field('O que falta fazer', inp(`${P}.proximo.texto`, 'text', 'placeholder="Ex.: ligar a perguntar pela proposta"'), 'full')}
+            ${field('Até quando', inp(`${P}.proximo.data`, 'date'))}
+          </div>
+          ${p.proximo?.texto ? `<div class="row" style="margin-top:12px"><button class="btn btn--ghost btn--sm" data-act="passo-feito" data-p="${p.id}">Feito</button></div>` : ''}
+        </div>
+        <div class="card"><h2>Fases</h2>
+          ${(p.historico || []).length ? `<table><tbody>${p.historico.map((h) => `<tr><td>${tagEstado(h.estado)}</td><td class="right small muted">${dLong(h.data)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">Ainda sem mudanças de fase registadas.</p>`}
+        </div>
+      </div>
+
       <div class="grid grid--2">
         <div class="card"><h2>Cliente e projeto</h2>
           <div class="form">
@@ -531,13 +627,22 @@
             ${field('Valor/hora deste projeto', inp(`${P}.valores.valorHora`, 'num'))}
             ${field('Adjudicação (%)', inp(`${P}.valores.adjudicacao`, 'pct'))}
             ${field('IVA (%)', inp(`${P}.valores.iva`, 'pctnull', 'placeholder="NA"'))}
+            ${p.opcaoId ? field('Data de adjudicação', inp(`${P}.adjudicadoEm`, 'date')) : ''}
           </div>
+          ${p.opcaoId ? (() => {
+            const o = p.opcoes.find((x) => x.id === p.opcaoId); const pz = prazoMinimo(o?.prazo); const d = entregaPrevista(p);
+            return `<p class="small muted" style="margin-top:10px">${!pz ? `O prazo da opção adjudicada ("${esc(o?.prazo || 'vazio')}") não tem um número de dias, semanas ou meses, por isso não dá para calcular a entrega.`
+              : !d ? 'Indica a data de adjudicação para calcular a entrega prevista.'
+              : `Entrega prevista a <strong style="font-weight:500">${dLong(d)}</strong> (prazo mínimo de ${pz.n} ${{ dias: 'dias', uteis: 'dias úteis', semanas: 'semanas', meses: 'meses' }[pz.unidade]} a contar da adjudicação). ${tagPrazo(p)}`}</p>`;
+          })() : ''}
           <table style="margin-top:16px"><tbody>
-            <tr><td class="w-xs">${inp(`${P}.pagamentos.adjudicacao`, 'bool')}</td><td>Adjudicação (${round(pct * 100)}%)</td><td class="right num">${rng(pr.min * pct, pr.max * pct, eur)}</td></tr>
-            <tr><td class="w-xs">${inp(`${P}.pagamentos.final`, 'bool')}</td><td>Entrega final (${round((1 - pct) * 100)}%)</td><td class="right num">${rng(pr.min * (1 - pct), pr.max * (1 - pct), eur)}</td></tr>
+            <tr><td class="w-xs">${inp(`${P}.pagamentos.adjudicacao`, 'bool')}</td><td>Adjudicação (${round(pct * 100)}%)</td><td style="width:150px">${p.pagamentos.adjudicacao ? inp(`${P}.pagamentos.adjudicacaoData`, 'date', 'aria-label="Data do pagamento"') : ''}</td><td class="right num">${rng(pr.min * pct, pr.max * pct, eur)}</td></tr>
+            <tr><td class="w-xs">${inp(`${P}.pagamentos.final`, 'bool')}</td><td>Entrega final (${round((1 - pct) * 100)}%)</td><td style="width:150px">${p.pagamentos.final ? inp(`${P}.pagamentos.finalData`, 'date', 'aria-label="Data do pagamento"') : ''}</td><td class="right num">${rng(pr.min * (1 - pct), pr.max * (1 - pct), eur)}</td></tr>
           </tbody></table>
         </div>
       </div>
+
+      <div class="card" style="margin-top:16px"><h2>Versões da proposta</h2>${versoesHtml(p)}</div>
 
       <div class="card" style="margin-top:16px"><h2>Orçamento assinado</h2>
         ${(p.documentos || []).length ? `<table><tbody>${p.documentos.map((doc, k) => `<tr>
@@ -734,7 +839,18 @@
         <div class="row">${o ? `<a class="btn btn--ghost" href="#orcamento/${p.id}/${o.id}">Orçamento</a>` : ''}
         <button class="btn" data-act="imprimir-proposta" data-p="${p.id}">Imprimir ou guardar PDF</button></div></div>
       <div class="editor"><div class="paper">${propostaDoc(p, true)}</div>
-        <aside class="side">${barraTexto()}${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
+        <aside class="side">${barraTexto()}<div class="card" style="margin-top:12px"><h3>Versões</h3>${versoesHtml(p)}</div>${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
+  }
+
+  function versaoView({ a, b }) {
+    const p = projeto(a); const k = +b - 1; const v = p?.versoes?.[k];
+    if (!v) return '<p>Versão não encontrada. <a href="#projetos">Voltar</a></p>';
+    return comVersao(p, v, (pv) => `
+      <a href="#projeto/${p.id}" class="back">← ${esc(p.nome)}</a>
+      <div class="head"><div><h1>Proposta · v${k + 1}</h1><p>Enviada a ${dLong(v.data)}. Só de leitura.</p></div>
+        <div class="row">${k < p.versoes.length - 1 || temAlteracoes(p) ? `<button class="btn btn--ghost" data-act="repor-versao" data-p="${p.id}" data-i="${k}">Repor esta versão</button>` : ''}</div></div>
+      ${pv.proposta ? `<div class="paper">${propostaDoc(pv, false)}</div>` : ''}
+      ${pv.opcoes.map((o) => `<div class="paper" style="margin-top:24px">${docHtml(pv, o, false)}</div>`).join('')}`);
   }
 
   function modeloView() {
@@ -905,7 +1021,7 @@
     const s = S.settings;
     const p = {
       id: uid(), nome: 'Novo projeto', cliente: { nome: '', morada: '', nif: '', contacto: '' },
-      estado: 'potencial', criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
+      estado: 'potencial', historico: [{ estado: 'potencial', data: Date.now() }], proximo: { texto: '', data: '' }, criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
       pagamentos: { adjudicacao: false, final: false }, notas: '',
       valores: { valorHora: s.valorHora, valorHoraPontual: s.valorHoraPontual, adjudicacao: s.adjudicacao, iva: s.iva },
     };
@@ -924,7 +1040,7 @@
     S.timer = { projetoId, etapa, inicio: Date.now(), nota: nota || '' };
     S.timerSel = { projetoId, etapa };
     const p = projeto(projetoId);
-    if (p && p.estado === 'ganho') p.estado = 'curso';
+    if (p && p.estado === 'ganho') setEstado(p, 'curso');
     save(); render(); toast('Contador a correr');
   }
   function pararTimer() {
@@ -1007,9 +1123,24 @@
       try { await docApagar(doc); p.documentos.splice(+d.i, 1); save(); render(); toast('Ficheiro apagado'); } catch (e) { alert(`Não foi possível apagar o ficheiro. ${e.message}`); }
     },
     'ver-opcao': (d) => { vista[d.p] = d.o; render(); },
-    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (OPORTUNIDADES.includes(p.estado)) { p.estadoAntes = p.estado; p.estado = 'ganho'; } save(); render(); toast('Opção adjudicada'); },
+    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (!p.adjudicadoEm) p.adjudicadoEm = iso(Date.now()); if (OPORTUNIDADES.includes(p.estado)) { p.estadoAntes = p.estado; setEstado(p, 'ganho'); } save(); render(); toast('Opção adjudicada'); },
     // desfaz a adjudicação; se o projeto ainda não avançou, volta à fase anterior
-    'anular-opcao': (d) => { const p = projeto(d.p); p.opcaoId = null; if (p.estado === 'ganho') p.estado = p.estadoAntes || 'proposta'; delete p.estadoAntes; save(); render(); toast('Adjudicação anulada'); },
+    'anular-opcao': (d) => { const p = projeto(d.p); p.opcaoId = null; p.adjudicadoEm = ''; if (p.estado === 'ganho') setEstado(p, p.estadoAntes || 'proposta'); delete p.estadoAntes; save(); render(); toast('Adjudicação anulada'); },
+    'passo-feito': (d) => { const p = projeto(d.p); p.proximo = { texto: '', data: '' }; save(); render(); toast('Feito'); },
+    'marcar-enviada': (d) => {
+      const p = projeto(d.p); if (!p.proposta) novaProposta(p);
+      (p.versoes ||= []).push({ data: Date.now(), conteudo: conteudoProposta(p) });
+      if (OPORTUNIDADES.includes(p.estado)) setEstado(p, 'proposta');
+      save(); render(); toast(`Versão v${p.versoes.length} guardada`);
+    },
+    'repor-versao': (d) => {
+      const p = projeto(d.p); const v = p.versoes[+d.i];
+      if (!confirm(`Repor a proposta e os orçamentos como estavam na v${+d.i + 1}? As alterações feitas depois perdem-se (as versões enviadas ficam guardadas).`)) return;
+      const { proposta, opcoes, precoFinal, valores } = JSON.parse(JSON.stringify(v.conteudo)); // dados do cliente ficam como estão
+      Object.assign(p, { proposta, opcoes, precoFinal, valores });
+      if (p.opcaoId && !p.opcoes.some((o) => o.id === p.opcaoId)) p.opcaoId = null;
+      save(); location.hash = `#proposta/${p.id}`; toast(`v${+d.i + 1} reposta`);
+    },
     'apagar-opcao': (d) => { if (!confirm('Apagar esta opção?')) return; const p = projeto(d.p); p.opcoes = p.opcoes.filter((o) => o.id !== d.o); if (p.opcaoId === d.o) p.opcaoId = null; delete vista[d.p]; save(); render(); },
     'add-etapa': (d) => { const arr = getAt(d.path); const last = arr[arr.length - 1]; arr.push({ id: uid(), baseId: null, modulo: last?.modulo || '', taxa: last?.taxa || 'projeto', nome: 'Nova etapa', descricao: '', min: 0, max: 0, cobrada: true }); save(); render(); },
     'apagar-etapa': (d) => { getAt(d.path).splice(+d.i, 1); save(); render(); },
@@ -1140,6 +1271,13 @@
       else if (t === 'pct') v = (parseFloat(el.value) || 0) / 100;
       else if (t === 'pctnull') v = el.value === '' ? null : (parseFloat(el.value) || 0) / 100;
       else v = el.value;
+      const m = el.dataset.set.match(/^projetos\.(\d+)\.(estado|pagamentos\.(adjudicacao|final)|proximo\.(texto|data))$/);
+      if (m) {
+        const p = S.projetos[+m[1]];
+        if (m[2] === 'estado') { setEstado(p, v); save(); rerender(); return; }
+        if (m[3]) p.pagamentos[`${m[3]}Data`] = v ? iso(Date.now()) : null; // data do pagamento: hoje, editável
+        if (m[4]) p.proximo ||= { texto: '', data: '' };
+      }
       setAt(el.dataset.set, v); save(); rerender(); return;
     }
     if (el.dataset.timer) { S.timerSel[el.dataset.timer] = el.value; if (el.dataset.timer === 'projetoId') S.timerSel.etapa = ''; save(); renderTimer(); return; }
