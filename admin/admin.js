@@ -489,7 +489,7 @@
         <div class="card"><div class="kpi__label">Horas esta semana</div><div class="kpi__value">${fh(semana)}</div></div>
         <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${oport.length} oportunidade${oport.length === 1 ? '' : 's'} em aberto</div></div>
         <div class="card"><div class="kpi__label">Por receber${S.projetos.some((p) => temIva(p.valores)) ? ' (sem IVA)' : ''}</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
-        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues, a orçar a ${eur(S.settings.valorHora)}</div></div>
+        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues</div></div>
       </div>
       <div class="card" style="margin-top:16px"><h2>A fazer esta semana</h2>
         ${estaSemana.length ? `<table><tbody>${estaSemana.map((p) => { const n = diasAte(diaDe(p.proximo.data)); return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
