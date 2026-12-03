@@ -168,6 +168,43 @@
       if (dirty && ghStatus === 'saving') ghPush();
     }
   }
+  /* ----- documentos (ex.: orçamento assinado): ficheiros soltos no mesmo repositório privado ----- */
+  const MAX_DOC = 20 * 1024 * 1024;
+  function ghDoc(method, path, { body, raw } = {}) {
+    return fetch(`https://api.github.com/repos/${gh.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+      method, cache: 'no-store',
+      headers: { Authorization: `Bearer ${gh.token}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+  const ghErro = (r) => new Error(r.status === 401 ? 'Token inválido ou expirado' : `Erro ${r.status} do GitHub`);
+  const fileB64 = (file) => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = ko; fr.readAsDataURL(file); });
+  async function docEnviar(p, file) {
+    const nome = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-');
+    const path = `documentos/${p.id}/${Date.now()}-${nome}`;
+    const r = await ghDoc('PUT', path, { body: { message: `Documento: ${p.nome}`, content: await fileB64(file) } });
+    if (!r.ok) throw ghErro(r);
+    (p.documentos ||= []).push({ path, nome: file.name, data: Date.now() });
+  }
+  // a janela abre logo no clique (senão o browser bloqueia-a) e recebe o ficheiro quando chega
+  async function docAbrir(doc, w) {
+    const r = await ghDoc('GET', doc.path, { raw: true });
+    if (!r.ok) throw ghErro(r);
+    const ext = doc.nome.split('.').pop().toLowerCase();
+    const tipo = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }[ext] || 'application/octet-stream';
+    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: tipo }));
+    if (w && tipo !== 'application/octet-stream') w.location.href = url;
+    else { w?.close(); const a = document.createElement('a'); a.href = url; a.download = doc.nome; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function docApagar(doc) {
+    const m = await ghDoc('GET', doc.path);
+    if (m.status === 404) return; // já não existe
+    if (!m.ok) throw ghErro(m);
+    const r = await ghDoc('DELETE', doc.path, { body: { message: 'Documento apagado', sha: (await m.json()).sha } });
+    if (!r.ok && r.status !== 404) throw ghErro(r);
+  }
+
   function setSync(st, err = '') {
     ghStatus = st; ghErr = err;
     const el = document.getElementById('sync'); if (!el) return;
@@ -439,7 +476,7 @@
           return `<tr>
             <td><strong style="font-weight:500">${letra(k)} · ${esc(x.nome)}</strong><div class="small muted">${esc(x.prazo)}</div></td>
             <td class="right num">${rng(cx.vMin, cx.vMax, eur)}</td>
-            <td>${p.opcaoId === x.id ? '<span class="tag tag--ganho">Adjudicada</span>' : `<button class="btn btn--ghost btn--sm" data-act="escolher-opcao" data-p="${p.id}" data-o="${x.id}">Marcar como adjudicada</button>`}</td>
+            <td>${p.opcaoId === x.id ? `<span class="tag tag--ganho">Adjudicada</span> <button class="btn btn--ghost btn--sm" data-act="anular-opcao" data-p="${p.id}" title="Desfazer a adjudicação">Anular</button>` : `<button class="btn btn--ghost btn--sm" data-act="escolher-opcao" data-p="${p.id}" data-o="${x.id}">Marcar como adjudicada</button>`}</td>
             <td class="right"><div class="row" style="justify-content:flex-end"><a class="btn btn--sm" href="#orcamento/${p.id}/${x.id}">Orçamento</a><button class="icon-btn" data-act="apagar-opcao" data-p="${p.id}" data-o="${x.id}" title="Apagar opção">✕</button></div></td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="row" style="margin-top:12px">
@@ -500,6 +537,14 @@
             <tr><td class="w-xs">${inp(`${P}.pagamentos.final`, 'bool')}</td><td>Entrega final (${round((1 - pct) * 100)}%)</td><td class="right num">${rng(pr.min * (1 - pct), pr.max * (1 - pct), eur)}</td></tr>
           </tbody></table>
         </div>
+      </div>
+
+      <div class="card" style="margin-top:16px"><h2>Orçamento assinado</h2>
+        ${(p.documentos || []).length ? `<table><tbody>${p.documentos.map((doc, k) => `<tr>
+          <td><a href="#" data-act="abrir-doc" data-p="${p.id}" data-i="${k}">${esc(doc.nome)}</a></td>
+          <td class="small muted">${dLong(doc.data)}</td>
+          <td class="w-xs"><button class="icon-btn" data-act="apagar-doc" data-p="${p.id}" data-i="${k}" title="Apagar ficheiro">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ainda não guardaste nenhum ficheiro.</p>'}
+        <div class="row" style="margin-top:12px">${ghOn() ? `<button class="btn btn--ghost btn--sm" data-act="carregar-doc" data-p="${p.id}">Carregar ficheiro</button><span class="small muted">PDF ou imagem, até 20 MB. Fica guardado no repositório privado.</span>` : '<span class="small muted">Para guardar ficheiros, liga primeiro os dados ao GitHub.</span>'}</div>
       </div>
 
       <div class="card" style="margin-top:16px"><h2>Opções</h2>${opcoesHtml}</div>
@@ -939,12 +984,32 @@
     'apagar-projeto': (d) => {
       const n = regsDe(d.p).length;
       if (!confirm(`Apagar este projeto${n ? ` e os ${n} registos de tempo` : ''}?`)) return;
+      if (ghOn()) (projeto(d.p).documentos || []).forEach((doc) => docApagar(doc).catch(() => {}));
       S.projetos = S.projetos.filter((p) => p.id !== d.p); S.registos = S.registos.filter((r) => r.projetoId !== d.p);
       if (S.timer?.projetoId === d.p) S.timer = null;
       save(); location.hash = '#projetos';
     },
+    'carregar-doc': (d) => {
+      const p = projeto(d.p);
+      const f = document.createElement('input'); f.type = 'file'; f.accept = '.pdf,image/*';
+      f.onchange = async () => {
+        const file = f.files[0]; if (!file) return;
+        if (file.size > MAX_DOC) { alert('O ficheiro tem mais de 20 MB.'); return; }
+        toast('A enviar…');
+        try { await docEnviar(p, file); save(); render(); toast('Ficheiro guardado'); } catch (e) { alert(`Não foi possível guardar o ficheiro. ${e.message}`); }
+      };
+      f.click();
+    },
+    'abrir-doc': async (d) => { const w = window.open('', '_blank'); try { await docAbrir(projeto(d.p).documentos[+d.i], w); } catch (e) { w?.close(); alert(`Não foi possível abrir o ficheiro. ${e.message}`); } },
+    'apagar-doc': async (d) => {
+      const p = projeto(d.p), doc = p.documentos[+d.i];
+      if (!confirm(`Apagar "${doc.nome}"?`)) return;
+      try { await docApagar(doc); p.documentos.splice(+d.i, 1); save(); render(); toast('Ficheiro apagado'); } catch (e) { alert(`Não foi possível apagar o ficheiro. ${e.message}`); }
+    },
     'ver-opcao': (d) => { vista[d.p] = d.o; render(); },
-    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (OPORTUNIDADES.includes(p.estado)) p.estado = 'ganho'; save(); render(); toast('Opção adjudicada'); },
+    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (OPORTUNIDADES.includes(p.estado)) { p.estadoAntes = p.estado; p.estado = 'ganho'; } save(); render(); toast('Opção adjudicada'); },
+    // desfaz a adjudicação; se o projeto ainda não avançou, volta à fase anterior
+    'anular-opcao': (d) => { const p = projeto(d.p); p.opcaoId = null; if (p.estado === 'ganho') p.estado = p.estadoAntes || 'proposta'; delete p.estadoAntes; save(); render(); toast('Adjudicação anulada'); },
     'apagar-opcao': (d) => { if (!confirm('Apagar esta opção?')) return; const p = projeto(d.p); p.opcoes = p.opcoes.filter((o) => o.id !== d.o); if (p.opcaoId === d.o) p.opcaoId = null; delete vista[d.p]; save(); render(); },
     'add-etapa': (d) => { const arr = getAt(d.path); const last = arr[arr.length - 1]; arr.push({ id: uid(), baseId: null, modulo: last?.modulo || '', taxa: last?.taxa || 'projeto', nome: 'Nova etapa', descricao: '', min: 0, max: 0, cobrada: true }); save(); render(); },
     'apagar-etapa': (d) => { getAt(d.path).splice(+d.i, 1); save(); render(); },
