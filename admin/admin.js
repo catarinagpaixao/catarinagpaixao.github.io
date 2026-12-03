@@ -252,7 +252,7 @@
     if (real === 0) return '<span class="tag">Sem registos</span>';
     if (real > max + 1e-9) return `<span class="tag tag--bad">+${fh(real - max)} acima</span>`;
     if (real >= min) return '<span class="tag tag--warn">Dentro, perto do limite</span>';
-    return '<span class="tag tag--ok">Dentro do orçado</span>';
+    return '<span class="tag tag--ok">Dentro do orçamentado</span>';
   }
   const tagEstado = (e) => `<span class="tag tag--${e}">${esc((ESTADOS.find((x) => x[0] === e) || [, e])[1])}</span>`;
 
@@ -364,7 +364,7 @@
       </div>
       <div class="grid grid--2" style="margin-top:16px">
         <div class="card"><h2>Projetos ativos</h2>
-          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos ganhos ou em curso.</p>'}
+          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçamentado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos ganhos ou em curso.</p>'}
         </div>
         <div class="card"><h2>Últimos registos</h2>
           ${recentes.length ? `<table><tbody>${recentes.map((r) => { const p = projeto(r.projetoId); return `<tr><td class="small muted">${dShort(r.inicio)}</td><td>${esc(p?.nome || '-')}<div class="small muted">${esc(etapaNome(p, r.etapa))}</div></td><td class="right num">${fdur(r.fim - r.inicio)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Ainda não registaste tempo.</p>'}
@@ -390,7 +390,7 @@
       <div class="options" style="margin-bottom:16px">${filtros.map(([v, l]) => `<button class="opt ${ui.filtro === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l}</button>`).join('')}</div>
       <div class="card table-wrap">
         ${lista.length ? `<table>
-          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th></tr></thead>
+          <thead><tr><th>Projeto</th><th>Estado</th><th class="right">orçamentado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th></tr></thead>
           <tbody>${lista.map((p) => {
             const c = calc(opcaoAtiva(p), p.valores); const real = horasReais(p.id); const pr = preco(p);
             return `<tr data-go="#projeto/${p.id}" style="cursor:pointer">
@@ -435,7 +435,7 @@
       opcaoHtml = `
       <div class="card" style="margin-top:16px"><h2>Tempo por etapa${p.opcaoId ? '' : ` <span class="small muted" style="font-weight:400">(${letra(p.opcoes.indexOf(oa))})</span>`}</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>Etapa</th><th class="right">Orçado</th><th class="right">Real</th><th style="width:30%"></th></tr></thead>
+          <thead><tr><th>Etapa</th><th class="right">orçamentado</th><th class="right">Real</th><th style="width:30%"></th></tr></thead>
           <tbody>${oa.etapas.map((e) => {
             const rr = horasReais(p.id, etapaKey(e));
             const cab = e.modulo !== mod ? `<tr class="mod-row"><td colspan="4">${esc((mod = e.modulo) || 'Outras etapas')}</td></tr>` : '';
@@ -452,10 +452,10 @@
         <div class="row">${sel(`${P}.estado`, ESTADOS, 'style="width:auto"')}<a class="btn btn--ghost" href="#proposta/${p.id}">Proposta comercial</a><button class="btn btn--gold" data-act="comecar-aqui" data-p="${p.id}">Começar contador</button><button class="btn btn--danger" data-act="apagar-projeto" data-p="${p.id}">Apagar</button></div></div>
 
       <div class="grid grid--4" style="margin-bottom:16px">
-        <div class="card"><div class="kpi__label">Horas reais</div><div class="kpi__value">${fh(real)}</div><div class="kpi__sub">Orçado: ${rng(c.tMin, c.tMax, fh)}</div></div>
+        <div class="card"><div class="kpi__label">Horas reais</div><div class="kpi__value">${fh(real)}</div><div class="kpi__sub">orçamentado: ${rng(c.tMin, c.tMax, fh)}</div></div>
         <div class="card"><div class="kpi__label">Desvio</div><div class="kpi__value" style="font-size:18px;margin-top:10px">${desvio(real, c.tMin, c.tMax)}</div></div>
-        <div class="card"><div class="kpi__label">Preço ${pr.fechado ? 'fechado' : 'orçado'}${sIva(p.valores)}</div><div class="kpi__value" style="font-size:${pr.min === pr.max ? 28 : 21}px">${rng(pr.min, pr.max, eur)}</div></div>
-        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${real ? eur(pr.mid / real) : '-'}</div><div class="kpi__sub">Orçado a ${eur(p.valores.valorHora)}/h</div></div>
+        <div class="card"><div class="kpi__label">Preço ${pr.fechado ? 'fechado' : 'orçamentado'}${sIva(p.valores)}</div><div class="kpi__value" style="font-size:${pr.min === pr.max ? 28 : 21}px">${rng(pr.min, pr.max, eur)}</div></div>
+        <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${real ? eur(pr.mid / real) : '-'}</div><div class="kpi__sub">orçamentado a ${eur(p.valores.valorHora)}/h</div></div>
       </div>
 
       <div class="grid grid--2">
