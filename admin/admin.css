@@ -143,10 +143,13 @@ td.w-xs { width: 44px; text-align: center; }
   display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
   background: var(--blush); color: var(--text-2); white-space: nowrap;
 }
+.tag--potencial, .tag--contactado, .tag--briefing { background: #F3F3F1; color: #6B6B66; }
 .tag--proposta { background: #EEF0F4; color: #4A5468; }
 .tag--ganho { background: #F5EBD6; color: #8A6524; }
 .tag--curso { background: #E5F0E8; color: var(--ok); }
-.tag--entregue { background: #ECECEC; color: #444; }
+.tag--revisao { background: #E8EEF5; color: #3F5F80; }
+.tag--entregue { background: #F7EDD7; color: var(--warn); }
+.tag--concluido { background: #ECECEC; color: #444; }
 .tag--perdido { background: #F7E4DF; color: var(--bad); }
 .tag--ok { background: #E5F0E8; color: var(--ok); }
 .tag--warn { background: #F7EDD7; color: var(--warn); }

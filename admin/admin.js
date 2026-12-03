@@ -6,14 +6,31 @@
   const KEY = 'cp-admin-v1';
   // repositório privado onde ficam os dados (só acessível com um token da conta)
   const REPO = 'catarinagpaixao/catarina-admin-dados', FICHEIRO = 'dados.json';
+  // fases do processo, por ordem (a chave 'ganho' corresponde a "Aceite")
   const ESTADOS = [
-    ['proposta', 'Proposta'],
-    ['ganho', 'Ganho'],
-    ['curso', 'Em curso'],
-    ['entregue', 'Entregue'],
+    ['potencial', '0. Potencial'],
+    ['contactado', '1. Contactado'],
+    ['briefing', '2. Briefing'],
+    ['proposta', '3. Proposta'],
+    ['ganho', '4. Aceite'],
+    ['curso', '5. Em curso'],
+    ['revisao', '6. Revisão'],
+    ['entregue', '7. Entregue'],
+    ['concluido', '8. Concluído'],
     ['perdido', 'Perdido'],
   ];
-  const ATIVOS = ['ganho', 'curso'];
+  const OPORTUNIDADES = ['potencial', 'contactado', 'briefing', 'proposta'];
+  const ATIVOS = ['ganho', 'curso', 'revisao'];
+  const FECHADOS = ['entregue', 'concluido'];
+  // tabs da página de projetos: [chave, nome, fases incluídas]
+  const FILTROS = [
+    ['oportunidades', 'Oportunidades', OPORTUNIDADES],
+    ['curso', 'Em curso', ATIVOS],
+    ['receber', 'Por receber', ['entregue']],
+    ['concluidos', 'Concluídos', ['concluido']],
+    ['perdidos', 'Perdidos', ['perdido']],
+    ['todos', 'Todos', null],
+  ];
 
   /* ---------- utilitários ---------- */
   const $ = (s) => document.querySelector(s);
@@ -234,7 +251,7 @@
 
   function aprendizagem(baseId) {
     const vals = [];
-    S.projetos.filter((p) => p.estado === 'entregue').forEach((p) => {
+    S.projetos.filter((p) => FECHADOS.includes(p.estado)).forEach((p) => {
       const o = opcaoAtiva(p);
       if (o && o.etapas.some((e) => e.baseId === baseId)) vals.push(horasReais(p.id, baseId));
     });
@@ -258,7 +275,7 @@
 
   /* ---------- render ---------- */
   const view = $('#view');
-  let ui = { filtro: 'ativos', tempoProj: '', tempoPeriodo: 'semana' };
+  let ui = { filtro: 'curso', tempoProj: '', tempoPeriodo: 'semana' };
 
   function route() {
     const [name, a, b] = (location.hash.slice(1) || 'painel').split('/');
@@ -301,7 +318,7 @@
       return;
     }
     el.classList.remove('is-running');
-    const lista = S.projetos.filter((p) => p.estado !== 'perdido' && p.estado !== 'entregue');
+    const lista = S.projetos.filter((p) => p.estado !== 'perdido' && !FECHADOS.includes(p.estado));
     if (!lista.length) {
       el.innerHTML = `<span class="timer__clock">0:00:00</span><span class="timer__what grow">Cria um projeto para começar a contar o tempo.</span>`;
       return;
@@ -337,15 +354,15 @@
     const ws = weekStart();
     const semana = H(S.registos.filter((r) => r.inicio >= ws).reduce((s, r) => s + r.fim - r.inicio, 0));
     const ativos = S.projetos.filter((p) => ATIVOS.includes(p.estado));
-    const propostas = S.projetos.filter((p) => p.estado === 'proposta');
+    const oport = S.projetos.filter((p) => OPORTUNIDADES.includes(p.estado));
     let receber = 0, estimado = false;
-    S.projetos.filter((p) => [...ATIVOS, 'entregue'].includes(p.estado)).forEach((p) => {
+    S.projetos.filter((p) => [...ATIVOS, ...FECHADOS].includes(p.estado)).forEach((p) => {
       const pr = preco(p); if (!pr.fechado) estimado = true;
       const pct = p.valores.adjudicacao;
       if (!p.pagamentos.adjudicacao) receber += pr.mid * pct;
       if (!p.pagamentos.final) receber += pr.mid * (1 - pct);
     });
-    const entregues = S.projetos.filter((p) => p.estado === 'entregue');
+    const entregues = S.projetos.filter((p) => FECHADOS.includes(p.estado));
     const hE = entregues.reduce((s, p) => s + horasReais(p.id), 0);
     const vE = entregues.reduce((s, p) => s + preco(p).mid, 0);
     const copia = S.settings.ultimaCopia;
@@ -358,13 +375,13 @@
       ${lembrete ? `<div class="card" style="margin-bottom:16px;background:var(--blush)"><div class="row" style="justify-content:space-between"><span>${copia ? 'A última cópia de segurança foi há mais de duas semanas.' : 'Ainda não fizeste nenhuma cópia de segurança dos dados.'}</span><button class="btn btn--sm" data-act="exportar">Exportar agora</button></div></div>` : ''}
       <div class="grid grid--4">
         <div class="card"><div class="kpi__label">Horas esta semana</div><div class="kpi__value">${fh(semana)}</div></div>
-        <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${propostas.length} proposta${propostas.length === 1 ? '' : 's'} em aberto</div></div>
+        <div class="card"><div class="kpi__label">Projetos ativos</div><div class="kpi__value">${ativos.length}</div><div class="kpi__sub">${oport.length} oportunidade${oport.length === 1 ? '' : 's'} em aberto</div></div>
         <div class="card"><div class="kpi__label">Por receber${S.projetos.some((p) => temIva(p.valores)) ? ' (sem IVA)' : ''}</div><div class="kpi__value">${eur(receber)}</div><div class="kpi__sub">${estimado ? 'Inclui valores estimados' : 'Valores fechados'}</div></div>
         <div class="card"><div class="kpi__label">Valor/hora real</div><div class="kpi__value">${hE ? eur(vE / hE) : '-'}</div><div class="kpi__sub">Projetos entregues, a orçar a ${eur(S.settings.valorHora)}</div></div>
       </div>
       <div class="grid grid--2" style="margin-top:16px">
         <div class="card"><h2>Projetos ativos</h2>
-          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçamentado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos ganhos ou em curso.</p>'}
+          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçamentado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos em curso.</p>'}
         </div>
         <div class="card"><h2>Últimos registos</h2>
           ${recentes.length ? `<table><tbody>${recentes.map((r) => { const p = projeto(r.projetoId); return `<tr><td class="small muted">${dShort(r.inicio)}</td><td>${esc(p?.nome || '-')}<div class="small muted">${esc(etapaNome(p, r.etapa))}</div></td><td class="right num">${fdur(r.fim - r.inicio)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Ainda não registaste tempo.</p>'}
@@ -382,12 +399,14 @@
 
   /* ----- projetos ----- */
   function projetos() {
-    const filtros = [['ativos', 'Ativos'], ['proposta', 'Propostas'], ['entregue', 'Entregues'], ['perdido', 'Perdidos'], ['todos', 'Todos']];
-    const lista = S.projetos.filter((p) => ui.filtro === 'todos' || (ui.filtro === 'ativos' ? ATIVOS.includes(p.estado) : p.estado === ui.filtro));
+    const doFiltro = (fases) => S.projetos.filter((p) => !fases || fases.includes(p.estado));
+    const atual = FILTROS.find((f) => f[0] === ui.filtro) || FILTROS[1];
+    const ordem = (p) => ESTADOS.findIndex((x) => x[0] === p.estado);
+    const lista = doFiltro(atual[2]).sort((a, b) => ordem(a) - ordem(b));
     return `
       <div class="head"><div><h1>Projetos</h1></div>
         <button class="btn" data-act="novo-projeto">Novo projeto</button></div>
-      <div class="options" style="margin-bottom:16px">${filtros.map(([v, l]) => `<button class="opt ${ui.filtro === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="options" style="margin-bottom:16px">${FILTROS.map(([v, l, fases]) => `<button class="opt ${atual[0] === v ? 'is-on' : ''}" data-act="filtro" data-v="${v}">${l} <span class="muted">(${doFiltro(fases).length})</span></button>`).join('')}</div>
       <div class="card table-wrap">
         ${lista.length ? `<table>
           <thead><tr><th>Projeto</th><th>Estado</th><th class="right">orçamentado</th><th class="right">Real</th><th style="width:140px"></th><th class="right">Preço${S.projetos.some((p) => temIva(p.valores)) ? ' (s/ IVA)' : ''}</th><th class="right">€/h real</th></tr></thead>
@@ -841,7 +860,7 @@
     const s = S.settings;
     const p = {
       id: uid(), nome: 'Novo projeto', cliente: { nome: '', morada: '', nif: '', contacto: '' },
-      estado: 'proposta', criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
+      estado: 'potencial', criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
       pagamentos: { adjudicacao: false, final: false }, notas: '',
       valores: { valorHora: s.valorHora, valorHoraPontual: s.valorHoraPontual, adjudicacao: s.adjudicacao, iva: s.iva },
     };
@@ -925,7 +944,7 @@
       save(); location.hash = '#projetos';
     },
     'ver-opcao': (d) => { vista[d.p] = d.o; render(); },
-    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (p.estado === 'proposta') p.estado = 'ganho'; save(); render(); toast('Opção adjudicada'); },
+    'escolher-opcao': (d) => { const p = projeto(d.p); p.opcaoId = d.o; if (OPORTUNIDADES.includes(p.estado)) p.estado = 'ganho'; save(); render(); toast('Opção adjudicada'); },
     'apagar-opcao': (d) => { if (!confirm('Apagar esta opção?')) return; const p = projeto(d.p); p.opcoes = p.opcoes.filter((o) => o.id !== d.o); if (p.opcaoId === d.o) p.opcaoId = null; delete vista[d.p]; save(); render(); },
     'add-etapa': (d) => { const arr = getAt(d.path); const last = arr[arr.length - 1]; arr.push({ id: uid(), baseId: null, modulo: last?.modulo || '', taxa: last?.taxa || 'projeto', nome: 'Nova etapa', descricao: '', min: 0, max: 0, cobrada: true }); save(); render(); },
     'apagar-etapa': (d) => { getAt(d.path).splice(+d.i, 1); save(); render(); },
