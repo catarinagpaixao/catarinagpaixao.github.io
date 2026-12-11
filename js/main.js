@@ -1,248 +1,172 @@
+/* =========================================================
+   Catarina Paixão — portfolio (versão painel)
+   Projetos em rotação no índice, painéis que abrem,
+   FAQ, formulário. As demos continuam em demos.js.
+   ========================================================= */
 (function () {
   'use strict';
 
   const root = document.documentElement;
   const body = document.body;
-  const sections = Array.from(document.querySelectorAll('.section'));
-  const dots = Array.from(document.querySelectorAll('.dots__item'));
-  const navLinks = Array.from(document.querySelectorAll('.nav__links a'));
-  const counterNum = document.querySelector('.counter__num');
-  const progressBar = document.querySelector('.progress__bar');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  root.classList.add('js');
+  /* ---------- Projetos ---------- */
+  const projects = [
+    { id: 'terracota', name: 'Terracota House', url: 'https://terracotahouse.pt/', theme: '#2A130E', phonePos: '50% top',
+      line: 'Alojamento local no Algarve. Reservas diretas, pagamentos e tarefas da equipa.' },
+    { id: 'vicentina', name: 'Vicentina Tours', url: 'https://vicentinaquadtours.pt/', theme: '#1F1810', phonePos: '20% top',
+      line: 'Passeios de moto 4 na Costa Vicentina. Reservas online, horários e lugares.' },
+    { id: 'drogaria', name: 'Drogaria Paixão', url: 'https://drogariapaixao.pt/', theme: '#14212B', phonePos: '35% top',
+      line: 'Comércio local. Catálogo, promoções e horário, geridos pela loja.' }
+  ];
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  let current = 0;
+  let autoOn = !reduceMotion;
+  let timer = null;
 
-  sections.forEach((section) => {
-    section.querySelectorAll('[data-reveal]').forEach((el, i) => {
-      el.style.setProperty('--i', i);
-    });
-  });
+  // Pré-carrega as imagens para a troca ser imediata
+  projects.forEach((p) => { const i = new Image(); i.src = 'assets/projetos/' + p.id + '-site.jpg'; });
 
-  let activeIndex = -1;
-
-  function setActive(index) {
-    if (index === activeIndex || index < 0) return;
-    const prev = activeIndex;
-    activeIndex = index;
-    const section = sections[index];
-    const id = section.id;
-
-    sections.forEach((s, i) => s.classList.toggle('is-active', i === index));
-
-    dots.forEach((d) => d.classList.toggle('is-active', d.getAttribute('href') === '#' + id));
-    navLinks.forEach((a) => a.classList.toggle('is-active', a.getAttribute('href') === '#' + id));
-
-    body.classList.toggle('on-dark', section.dataset.theme === 'dark');
-    if (typeof applyBrand === 'function') applyBrand();
-
-    updateCounter(index, prev);
-
-    if (prev !== -1 && history.replaceState) {
-      history.replaceState(null, '', id === 'inicio' ? location.pathname : '#' + id);
-    }
-  }
-
-  function updateCounter(index, prev) {
-    if (!counterNum) return;
-    const next = String(index + 1).padStart(2, '0');
-    if (prev === -1 || reduceMotion) { counterNum.textContent = next; return; }
-    counterNum.classList.remove('is-in');
-    counterNum.classList.add('is-out');
+  function swapImg(img, src, alt) {
+    if (img.getAttribute('src') === src) return;
+    if (reduceMotion) { img.src = src; if (alt !== undefined) img.alt = alt; return; }
+    img.classList.add('is-swapping');
     setTimeout(() => {
-      counterNum.textContent = next;
-      counterNum.classList.remove('is-out');
-      void counterNum.offsetWidth;
-      counterNum.classList.add('is-in');
+      img.src = src;
+      if (alt !== undefined) img.alt = alt;
+      const done = () => img.classList.remove('is-swapping');
+      if (img.complete) done(); else img.addEventListener('load', done, { once: true });
     }, 300);
   }
 
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) setActive(sections.indexOf(entry.target));
+  function setProject(i) {
+    current = (i + projects.length) % projects.length;
+    const p = projects[current];
+    root.dataset.brand = p.id;
+    if (themeMeta) themeMeta.setAttribute('content', p.theme);
+    const site = 'assets/projetos/' + p.id + '-site.jpg';
+
+    document.querySelectorAll('.js-site').forEach((img) => swapImg(img, site, 'Website da ' + p.name));
+    document.querySelectorAll('.js-phone').forEach((img) => { img.style.setProperty('--phone-pos', p.phonePos); swapImg(img, site); });
+    document.querySelectorAll('.js-name').forEach((el) => { el.textContent = p.name; });
+    document.querySelectorAll('.js-line').forEach((el) => { el.textContent = p.line; });
+    document.querySelectorAll('.js-num').forEach((el) => { el.textContent = String(current + 1).padStart(2, '0'); });
+    document.querySelectorAll('.js-site-link').forEach((a) => { a.href = p.url; });
+    document.querySelectorAll('.js-demo').forEach((a) => { a.dataset.demo = p.id; a.href = '#demo-' + p.id; });
+    document.querySelectorAll('[data-project]').forEach((b) => {
+      b.setAttribute('aria-pressed', Number(b.dataset.project) === current ? 'true' : 'false');
     });
-  }, { rootMargin: '-50% 0px -50% 0px', threshold: 0 });
-  sections.forEach((s) => io.observe(s));
-
-  const revealIO = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.intersectionRatio >= 0.2 || (entry.isIntersecting && entry.intersectionRect.height > window.innerHeight * 0.2)) {
-        entry.target.classList.add('is-revealed');
-      } else if (!entry.isIntersecting) {
-        entry.target.classList.remove('is-revealed');
-      }
-    });
-  }, { threshold: [0, 0.05, 0.2, 0.4] });
-  sections.forEach((s) => revealIO.observe(s));
-
-  let ticking = false;
-
-  function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
-
-  function onScroll() {
-    const vh = window.innerHeight;
-    const max = root.scrollHeight - vh;
-    const y = window.scrollY;
-
-    if (progressBar) progressBar.style.setProperty('--progress', max > 0 ? (y / max).toFixed(4) : 0);
-
-    if (!reduceMotion) {
-      sections.forEach((section, i) => {
-        const rect = section.getBoundingClientRect();
-        const enter = clamp(1 - rect.top / vh, 0, 1);
-        const leave = i === sections.length - 1 ? 0 : clamp((vh - rect.bottom) / vh, 0, 1);
-        section.style.setProperty('--enter', enter.toFixed(3));
-        section.style.setProperty('--leave', leave.toFixed(3));
-      });
-    }
-    ticking = false;
   }
 
-  window.addEventListener('scroll', () => {
-    if (!ticking) { ticking = true; requestAnimationFrame(onScroll); }
-  }, { passive: true });
-  window.addEventListener('resize', onScroll);
-  onScroll();
+  function startAuto() {
+    stopAuto();
+    if (!autoOn) return;
+    timer = setInterval(() => {
+      if (!body.classList.contains('is-open') && !document.hidden) setProject(current + 1);
+    }, 4500);
+  }
+  function stopAuto() { if (timer) clearInterval(timer); timer = null; }
 
-  const slider = document.querySelector('.slider');
-  const track = document.querySelector('.slider__track');
-  const slides = Array.from(document.querySelectorAll('.slide'));
-  const tabs = Array.from(document.querySelectorAll('.slider__tab'));
-  const projectsSection = document.getElementById('projetos');
-  let current = 0;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-project]');
+    if (!b) return;
+    autoOn = false; // a escolha da pessoa pára a rotação
+    stopAuto();
+    setProject(Number(b.dataset.project));
+  });
 
-  function applyBrand() {
-    const onProjects = projectsSection && projectsSection.classList.contains('is-active');
-    if (onProjects && slides[current]) root.dataset.brand = slides[current].dataset.brand;
-    else delete root.dataset.brand;
+  /* ---------- Painel que abre ---------- */
+  const sheet = document.querySelector('.sheet');
+  const panels = Array.from(document.querySelectorAll('.panel'));
+  const links = Array.from(document.querySelectorAll('[data-open]'));
+  const closeBtn = document.querySelector('.sheet__close');
+  const alias = { servicos: 'oferta', processo: 'oferta' };
+  const tones = { projetos: 'dark', contacto: 'dark', sobre: 'soft' };
+  let openId = null;
+  let lastFocus = null;
+
+  function setInert(el, on) { if ('inert' in el) el.inert = on; else el.setAttribute('aria-hidden', on ? 'true' : 'false'); }
+  setInert(sheet, true);
+
+  function openPanel(id) {
+    id = alias[id] || id;
+    const panel = panels.find((p) => p.dataset.panel === id);
+    if (!panel) return;
+    if (!openId) lastFocus = document.activeElement;
+    openId = id;
+    panels.forEach((p) => p.classList.toggle('is-active', p === panel));
+    sheet.dataset.tone = tones[id] || 'light';
+    sheet.setAttribute('aria-label', panel.querySelector('h2') ? panel.querySelector('h2').textContent : id);
+    links.forEach((a) => a.setAttribute('aria-current', a.dataset.open === id ? 'true' : 'false'));
+    body.classList.add('is-open');
+    setInert(sheet, false);
+    sheet.scrollTop = 0;
+    if (id === 'oferta') restartAnimations(panel); // o Gantt cresce sempre que se abre
+    setTimeout(() => closeBtn.focus({ preventScroll: true }), 350);
   }
 
-  function goTo(i) {
-    if (!slides.length) return;
-    current = (i + slides.length) % slides.length;
-    track.style.transform = 'translate3d(' + (-current * 100) + '%, 0, 0)';
-    slides.forEach((s, n) => {
-      const on = n === current;
-      s.classList.toggle('is-current', on);
-      s.inert = !on;
-      s.setAttribute('aria-hidden', on ? 'false' : 'true');
-    });
-    tabs.forEach((t, n) => {
-      const on = n === current;
-      t.classList.toggle('is-active', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-      t.tabIndex = on ? 0 : -1;
-    });
-    applyBrand();
+  function closePanel(push) {
+    if (!openId) return;
+    openId = null;
+    body.classList.remove('is-open');
+    links.forEach((a) => a.setAttribute('aria-current', 'false'));
+    setInert(sheet, true);
+    if (push !== false && history.pushState) history.pushState(null, '', location.pathname + location.search);
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
 
-  if (slider) {
-    tabs.forEach((t) => t.addEventListener('click', () => goTo(Number(t.dataset.slide))));
-    document.querySelectorAll('.slider__arrow').forEach((b) => {
-      b.addEventListener('click', () => goTo(current + Number(b.dataset.dir)));
+  function restartAnimations(panel) {
+    panel.querySelectorAll('.gantt__bar, .po__list li').forEach((el) => {
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     });
-
-    document.addEventListener('keydown', (e) => {
-      if (!projectsSection.classList.contains('is-active')) return;
-      if (document.documentElement.classList.contains('demo-open')) return;
-      if (e.target.closest && e.target.closest('input, textarea')) return;
-      if (e.key === 'ArrowRight') { goTo(current + 1); if (tabs.includes(document.activeElement)) tabs[current].focus(); }
-      if (e.key === 'ArrowLeft') { goTo(current - 1); if (tabs.includes(document.activeElement)) tabs[current].focus(); }
-    });
-
-    const viewport = slider.querySelector('.slider__viewport');
-    let startX = 0, startY = 0, dx = 0, dragging = false, moved = false;
-    viewport.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; moved = false;
-    });
-    viewport.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      dx = e.clientX - startX;
-      if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - startY)) {
-        moved = true; slider.classList.add('is-dragging');
-      }
-      if (moved) track.style.transform = 'translate3d(calc(' + (-current * 100) + '% + ' + dx + 'px), 0, 0)';
-    });
-    const endDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      slider.classList.remove('is-dragging');
-      if (moved && Math.abs(dx) > 50) goTo(current + (dx < 0 ? 1 : -1));
-      else goTo(current);
-    };
-    viewport.addEventListener('pointerup', endDrag);
-    viewport.addEventListener('pointercancel', endDrag);
-    viewport.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
-
-    goTo(0);
-
-    // Ajusta a largura dos cartões para a secção caber no ecrã sem mudar a proporção das imagens
-    const block = projectsSection.querySelector('.block');
-    const head = projectsSection.querySelector('.head');
-    const mobile = window.matchMedia('(max-width: 760px)');
-    const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]) || 0;
-
-    function fitProjects() {
-      const avail = projectsSection.clientHeight
-        - px(projectsSection, 'paddingTop') - px(projectsSection, 'paddingBottom')
-        - px(block, 'paddingTop') - px(block, 'paddingBottom')
-        - head.offsetHeight - px(head, 'marginBottom')
-        - px(viewport, 'paddingTop') - 4;
-      const rows = mobile.matches ? 2 : 1;
-      const grid = slides[current].querySelector('.projects');
-      const rowGap = px(grid, 'rowGap');
-      const colGap = px(grid, 'columnGap');
-      slider.style.removeProperty('--projects-w');
-      for (let pass = 0; pass < 3; pass++) {
-        let extra = 0, padX = 0;
-        slides.forEach((s) => s.querySelectorAll('.project').forEach((card) => {
-          const img = card.querySelector('.project__img');
-          extra = Math.max(extra, card.offsetHeight - img.offsetHeight);
-          padX = card.offsetWidth - img.offsetWidth;
-        }));
-        const perRow = (avail - rowGap * (rows - 1)) / rows;
-        const imgW = Math.max(160, (perRow - extra) * 1.6);
-        const width = rows === 2 ? imgW + padX : (imgW + padX) * 2 + colGap;
-        slider.style.setProperty('--projects-w', Math.floor(width) + 'px');
-      }
-    }
-
-    let fitTimer;
-    const scheduleFit = () => { cancelAnimationFrame(fitTimer); fitTimer = requestAnimationFrame(fitProjects); };
-    window.addEventListener('resize', scheduleFit);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
-    fitProjects();
   }
 
-  const qas = Array.from(document.querySelectorAll('.qa'));
-  qas.forEach((qa) => {
-    qa.addEventListener('toggle', () => {
-      if (qa.open) qas.forEach((o) => { if (o !== qa) o.open = false; });
+  function fromHash() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id || id === 'inicio' || id === 'painel') { closePanel(false); return; }
+    if (id.startsWith('demo-')) return; // tratado por demos.js
+    openPanel(id);
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+
+  closeBtn.addEventListener('click', () => closePanel());
+  document.querySelector('.logo').addEventListener('click', (e) => { if (openId) { e.preventDefault(); closePanel(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openId && !document.querySelector('dialog[open]')) closePanel();
+  });
+  // Clicar outra vez no mesmo link do índice volta a abrir o painel (o hash não muda)
+  links.forEach((a) => a.addEventListener('click', () => { if (location.hash === '#' + a.dataset.open) openPanel(a.dataset.open); }));
+
+  /* ---------- FAQ ---------- */
+  const tabs = Array.from(document.querySelectorAll('.pf__qs [role="tab"]'));
+  const answer = document.getElementById('faq-answer');
+  function selectTab(tab, focus) {
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; });
+    answer.textContent = tab.dataset.a;
+    answer.setAttribute('aria-labelledby', tab.id);
+    answer.classList.remove('is-in'); void answer.offsetWidth; answer.classList.add('is-in');
+    if (focus) tab.focus();
+  }
+  tabs.forEach((t, k) => {
+    t.addEventListener('click', () => selectTab(t));
+    t.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); selectTab(tabs[(k + 1) % tabs.length], true); }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); selectTab(tabs[(k - 1 + tabs.length) % tabs.length], true); }
     });
   });
 
+  /* ---------- Formulário (Formspree) ---------- */
   const form = document.querySelector('.form');
   if (form) {
     const status = form.querySelector('.form__status');
     const label = form.querySelector('.btn__label');
-
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       status.className = 'form__status';
-
-      if (form.action.includes('SEU_ID_FORMSPREE')) {
-        status.textContent = 'Formulário ainda não configurado — vê o README.md (passo do Formspree).';
-        status.classList.add('is-err');
-        return;
-      }
-
       label.textContent = 'A enviar…';
       try {
-        const res = await fetch(form.action, {
-          method: 'POST',
-          body: new FormData(form),
-          headers: { Accept: 'application/json' }
-        });
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error('Erro no envio');
         form.reset();
         status.textContent = 'Obrigada! Recebi a tua mensagem e respondo em breve.';
@@ -256,6 +180,9 @@
     });
   }
 
+  /* ---------- Arranque ---------- */
+  setProject(0);
+  startAuto();
   const year = document.getElementById('year');
   if (year) year.textContent = new Date().getFullYear();
 })();
