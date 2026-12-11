@@ -11,13 +11,17 @@
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- Projetos ---------- */
+  // tap: posição do toque (em % da captura) para abrir e para fechar o menu
   const projects = [
-    { id: 'terracota', name: 'Terracota House', url: 'https://terracotahouse.pt/', theme: '#2A130E', phonePos: '50% top',
-      line: 'Alojamento local no Algarve. Reservas diretas, pagamentos e tarefas da equipa.' },
-    { id: 'vicentina', name: 'Vicentina Tours', url: 'https://vicentinaquadtours.pt/', theme: '#1F1810', phonePos: '20% top',
-      line: 'Passeios de moto 4 na Costa Vicentina. Reservas online, horários e lugares.' },
-    { id: 'drogaria', name: 'Drogaria Paixão', url: 'https://drogariapaixao.pt/', theme: '#14212B', phonePos: '35% top',
-      line: 'Comércio local. Catálogo, promoções e horário, geridos pela loja.' }
+    { id: 'terracota', name: 'Terracota House', url: 'https://terracotahouse.pt/', theme: '#2A130E',
+      line: 'Alojamento local no Algarve. Reservas diretas, pagamentos e tarefas da equipa.',
+      tapOpen: ['90%', '96.5%'], tapClose: ['92%', '16.5%'] },
+    { id: 'vicentina', name: 'Vicentina Tours', url: 'https://vicentinaquadtours.pt/', theme: '#1F1810',
+      line: 'Passeios de moto 4 na Costa Vicentina. Reservas online, horários e lugares.',
+      tapOpen: ['89.5%', '96.5%'], tapClose: ['89.5%', '96.5%'] },
+    { id: 'drogaria', name: 'Drogaria Paixão', url: 'https://drogariapaixao.pt/', theme: '#14212B',
+      line: 'Comércio local. Catálogo, promoções e horário, geridos pela loja.',
+      tapOpen: ['84%', '4%'], tapClose: ['86%', '45%'] }
   ];
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   let current = 0;
@@ -25,7 +29,7 @@
   let timer = null;
 
   // Pré-carrega as imagens para a troca ser imediata
-  projects.forEach((p) => { const i = new Image(); i.src = 'assets/projetos/' + p.id + '-site.jpg'; });
+  projects.forEach((p) => ['-site.jpg', '-app.jpg', '-app-menu.jpg'].forEach((suf) => { const i = new Image(); i.src = 'assets/projetos/' + p.id + suf; }));
 
   function swapImg(img, src, alt) {
     if (img.getAttribute('src') === src) return;
@@ -47,7 +51,9 @@
     const site = 'assets/projetos/' + p.id + '-site.jpg';
 
     document.querySelectorAll('.js-site').forEach((img) => swapImg(img, site, 'Website da ' + p.name));
-    document.querySelectorAll('.js-phone').forEach((img) => { img.style.setProperty('--phone-pos', p.phonePos); swapImg(img, site); });
+    document.querySelectorAll('.js-app').forEach((img) => swapImg(img, 'assets/projetos/' + p.id + '-app.jpg', 'Plataforma de gestão da ' + p.name + ' no telemóvel'));
+    document.querySelectorAll('.js-app-menu').forEach((img) => { img.src = 'assets/projetos/' + p.id + '-app-menu.jpg'; });
+    playMenu(p);
     document.querySelectorAll('.js-name').forEach((el) => { el.textContent = p.name; });
     document.querySelectorAll('.js-line').forEach((el) => { el.textContent = p.line; });
     document.querySelectorAll('.js-num').forEach((el) => { el.textContent = String(current + 1).padStart(2, '0'); });
@@ -58,12 +64,31 @@
     });
   }
 
+  /* "Vídeo" no telemóvel: toca no menu, abre, espera, fecha */
+  let menuTimers = [];
+  function playMenu(p) {
+    menuTimers.forEach(clearTimeout); menuTimers = [];
+    const screens = document.querySelectorAll('.pscr');
+    screens.forEach((sc) => sc.classList.remove('is-menu'));
+    if (reduceMotion) return;
+    const tapAt = (pos) => screens.forEach((sc) => {
+      const dot = sc.querySelector('.tap');
+      dot.style.setProperty('--tx', pos[0]); dot.style.setProperty('--ty', pos[1]);
+      dot.classList.remove('is-on'); void dot.offsetWidth; dot.classList.add('is-on');
+    });
+    const at = (ms, fn) => menuTimers.push(setTimeout(fn, ms));
+    at(1100, () => tapAt(p.tapOpen));
+    at(1350, () => screens.forEach((sc) => sc.classList.add('is-menu')));
+    at(3600, () => tapAt(p.tapClose));
+    at(3850, () => screens.forEach((sc) => sc.classList.remove('is-menu')));
+  }
+
   function startAuto() {
     stopAuto();
     if (!autoOn) return;
     timer = setInterval(() => {
       if (!body.classList.contains('is-open') && !document.hidden) setProject(current + 1);
-    }, 4500);
+    }, 6000);
   }
   function stopAuto() { if (timer) clearInterval(timer); timer = null; }
 
@@ -102,6 +127,7 @@
     setInert(sheet, false);
     sheet.scrollTop = 0;
     if (id === 'oferta') restartAnimations(panel); // o Gantt cresce sempre que se abre
+    if (id === 'projetos') playMenu(projects[current]); // o "vídeo" do menu volta a passar
     setTimeout(() => closeBtn.focus({ preventScroll: true }), 350);
   }
 
