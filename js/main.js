@@ -15,13 +15,13 @@
   const projects = [
     { id: 'terracota', name: 'Terracota House', url: 'https://terracotahouse.pt/', theme: '#2A130E',
       line: 'Alojamento local no Algarve. Reservas diretas, pagamentos e tarefas da equipa.',
-      tapOpen: ['90%', '96.5%'], tapClose: ['92%', '16.5%'] },
+      tapOpen: ['89.7%', '96.2%'], tapClose: ['90.3%', '17.4%'] },
     { id: 'vicentina', name: 'Vicentina Tours', url: 'https://vicentinaquadtours.pt/', theme: '#1F1810',
       line: 'Passeios de moto 4 na Costa Vicentina. Reservas online, horários e lugares.',
-      tapOpen: ['89.5%', '96.5%'], tapClose: ['89.5%', '96.5%'] },
+      tapOpen: ['89.7%', '96.2%'], tapClose: ['89.7%', '96.2%'] },
     { id: 'drogaria', name: 'Drogaria Paixão', url: 'https://drogariapaixao.pt/', theme: '#14212B',
       line: 'Comércio local. Catálogo, promoções e horário, geridos pela loja.',
-      tapOpen: ['84%', '4%'], tapClose: ['86%', '45%'] }
+      tapOpen: ['89.7%', '96.2%'], tapClose: ['89.7%', '96.2%'] }
   ];
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   let current = 0;
@@ -79,8 +79,8 @@
     const at = (ms, fn) => menuTimers.push(setTimeout(fn, ms));
     at(1100, () => tapAt(p.tapOpen));
     at(1350, () => screens.forEach((sc) => sc.classList.add('is-menu')));
-    at(3600, () => tapAt(p.tapClose));
-    at(3850, () => screens.forEach((sc) => sc.classList.remove('is-menu')));
+    at(5200, () => tapAt(p.tapClose));
+    at(5450, () => screens.forEach((sc) => sc.classList.remove('is-menu')));
   }
 
   function startAuto() {
@@ -88,7 +88,7 @@
     if (!autoOn) return;
     timer = setInterval(() => {
       if (!body.classList.contains('is-open') && !document.hidden) setProject(current + 1);
-    }, 6000);
+    }, 10000);
   }
   function stopAuto() { if (timer) clearInterval(timer); timer = null; }
 
