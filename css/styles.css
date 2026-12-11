@@ -126,7 +126,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 a.devices, .devices a { cursor: pointer; }
 .devices a, a.devices .laptop, a.devices .phone { display: block; }
 a.devices:hover .laptop__screen img, .devices a.laptop:hover .laptop__screen img { filter: brightness(1.05); }
-.hint { position: absolute; left: 50%; bottom: -40px; transform: translateX(-50%); white-space: nowrap; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-family: var(--font); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; opacity: 0; transition: opacity .3s, transform .3s var(--ease-out), background-color .8s, color .8s; pointer-events: none; }
+.hint { position: absolute; left: 50%; bottom: -32px; transform: translateX(-50%); white-space: nowrap; color: var(--n-light); opacity: 0; transition: opacity .3s, transform .3s var(--ease-out); pointer-events: none; }
 .devices a:hover .hint, .devices a:focus-visible .hint { opacity: 1; transform: translateX(-50%) translateY(-4px); }
 .devices a.laptop { transition: transform .35s var(--ease-out); } .devices a.phone { transition: transform .35s var(--ease-out); }
 .devices a.laptop:hover, .devices a.phone:hover { transform: translateY(-6px); }
