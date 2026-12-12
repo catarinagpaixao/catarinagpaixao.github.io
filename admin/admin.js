@@ -500,7 +500,7 @@
       </div>
       <div class="grid grid--2" style="margin-top:16px">
         <div class="card"><h2>Projetos ativos</h2>
-          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(179,85,46,.3)"></i>Intervalo orçamentado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos em curso.</p>'}
+          ${ativos.length ? `<div class="stack">${ativos.map(cartaoProjeto).join('')}</div><div class="legend" style="margin-top:14px"><span><i style="background:rgba(201,164,92,.35)"></i>Intervalo orçamentado</span><span><i style="background:var(--ok)"></i>Horas reais</span></div>` : '<p class="muted">Sem projetos em curso.</p>'}
         </div>
         <div class="card"><h2>Últimos registos</h2>
           ${recentes.length ? `<table><tbody>${recentes.map((r) => { const p = projeto(r.projetoId); return `<tr><td class="small muted">${dShort(r.inicio)}</td><td>${esc(p?.nome || '-')}<div class="small muted">${esc(etapaNome(p, r.etapa))}</div></td><td class="right num">${fdur(r.fim - r.inicio)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Ainda não registaste tempo.</p>'}

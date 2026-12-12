@@ -126,7 +126,7 @@
     body.classList.add('is-open');
     setInert(sheet, false);
     sheet.scrollTop = 0;
-    if (id === 'oferta') restartAnimations(panel); // o Gantt cresce sempre que se abre
+    if (id === 'oferta' || id === 'sobre') restartAnimations(panel); // o Gantt cresce sempre que se abre
     if (id === 'projetos') playMenu(projects[current]); // o "vídeo" do menu volta a passar
     setTimeout(() => closeBtn.focus({ preventScroll: true }), 350);
   }
@@ -142,7 +142,7 @@
   }
 
   function restartAnimations(panel) {
-    panel.querySelectorAll('.gantt__bar, .po__stats li, .po__checks li, .po__for li').forEach((el) => {
+    panel.querySelectorAll('.gantt__bar, .po__stats li, .po__checks li, .po__for li, .ps__lines path').forEach((el) => {
       el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     });
   }
