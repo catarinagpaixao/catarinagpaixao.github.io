@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/styles.css?v=34">
+  <link rel="stylesheet" href="css/styles.css?v=42">
   <link rel="stylesheet" href="css/demos.css?v=6">
   <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -35,7 +35,7 @@
     <a href="#inicio" class="logo">catarina paixão</a>
     <div class="bar__right">
       <span class="status mono"><i aria-hidden="true"></i>Agenda aberta</span>
-      <a href="#contacto" class="btn btn--accent">Falar comigo</a>
+      <a href="https://wa.me/351938788056?text=Ol%C3%A1%20Catarina%21%20Vi%20o%20teu%20portfolio%20e%20gostava%20de%20falar%20sobre%20um%20projeto." class="btn btn--accent" target="_blank" rel="noopener" aria-label="Falar comigo no WhatsApp">Falar comigo</a>
     </div>
   </header>
 
@@ -132,40 +132,72 @@
       <div class="panel" id="p-oferta" data-panel="oferta">
         <div class="po">
           <div class="po__intro">
+            <p class="po__eyebrow mono">Oferta · Para pequenos negócios</p>
             <h2 class="panel__title">Um site que vende. Uma plataforma que organiza.</h2>
-            <p class="po__lead">Os teus clientes reservam e compram diretamente contigo, sem as comissões de 15 a 22% das plataformas. Tu geres reservas, clientes e faturação num só sítio, em vez de folhas de Excel que, em quase 9 em cada 10 casos, têm erros. E tens uma casa online que é tua: 84% das pessoas confiam mais numa empresa com site do que numa que só está nas redes sociais.</p>
-            <p class="po__src mono">Fontes: comissões Booking (Tribii, 2026) · erros em folhas de cálculo (Panko) · confiança (Verisign)</p>
+            <p class="po__lead">Os clientes marcam e compram no teu site. Tu geres pedidos, clientes e faturação num só ecrã.</p>
           </div>
-          <div class="po__cols">
-            <div>
-              <h3>Website</h3>
-              <ul class="po__list">
-                <li>Design para telemóvel</li>
-                <li>Vários idiomas</li>
-                <li>Formulário e email</li>
-                <li>Editor de textos e imagens</li>
+
+          <ul class="po__for" aria-label="Feito para">
+            <li class="po__for-lbl mono">Feito para</li>
+            <li><b>Alojamento</b><span>reservas diretas e calendário</span></li>
+            <li><b>Experiências e tours</b><span>lugares por horário e pagamentos</span></li>
+            <li><b>Aluguer</b><span>bicicletas, carros e barcos por dia</span></li>
+            <li><b>Restauração</b><span>reservas de mesa e encomendas</span></li>
+            <li><b>Lojas</b><span>catálogo, stock e promoções</span></li>
+            <li class="po__for-more"><b>Outros serviços</b><span>e muito mais</span></li>
+          </ul>
+
+          <div class="po__plans">
+            <article class="po__card po__card--site">
+              <p class="po__card-eyebrow mono">Para te apresentares</p>
+              <div class="po__card-head"><span class="po__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M3 8.5h18M9 20.5h6"/></svg></span><h3>Website</h3></div>
+              <p class="po__card-desc">O site do teu negócio, simples de manter e pronto para receber contactos.</p>
+              <ul class="po__checks">
+                <li>Em várias línguas, se precisares</li>
+                <li>Contacto por email e formulário</li>
+                <li>Área para editares textos e imagens do site</li>
+                <li>Pensado para telemóvel</li>
               </ul>
-            </div>
-            <div>
-              <h3>+ Plataforma <span class="mono po__tag">Recomendado</span></h3>
-              <ul class="po__list po__list--plus">
-                <li>Tudo o que o website tem</li>
-                <li>Clientes (CRM)</li>
-                <li>Reservas e encomendas</li>
-                <li>Calendário e tarefas da equipa</li>
+              <div class="po__card-actions">
+                <a class="po__link" href="#projetos">Ver exemplos →</a>
+                <a class="po__link po__link--muted" href="#contacto" data-tipo="Website">Pedir só o site</a>
+              </div>
+            </article>
+            <article class="po__card po__card--plan">
+              <span class="po__badge mono">Recomendado</span>
+              <div class="po__card-head"><span class="po__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span><h3>Website + plataforma de gestão</h3></div>
+              <p class="po__card-desc">O teu site e uma plataforma ligada a ele, feita à medida para gerires clientes, pedidos e o dia a dia.</p>
+              <p class="po__plus">Tudo o que inclui o website, e ainda:</p>
+              <ul class="po__checks po__checks--2">
+                <li>CRM: clientes e histórico</li>
+                <li>Gestão de reservas ou pedidos</li>
+                <li>Agenda</li>
+                <li>Gestão e pipeline da equipa</li>
                 <li>Gestão de projetos</li>
-                <li>Pagamentos e faturação</li>
+                <li>Integrações: email, pagamentos online, faturação</li>
               </ul>
-            </div>
+              <div class="po__card-actions">
+                <a class="btn btn--accent po__cta" href="#contacto" data-tipo="Website + plataforma de gestão">Quero o plano completo</a>
+                <a class="po__link" href="#projetos">Experimentar uma demo →</a>
+              </div>
+            </article>
           </div>
-          <div class="gantt">
-            <div class="gantt__head"><span class="mono">Como trabalho</span><span class="mono muted">Exemplo: projeto de 8 semanas</span></div>
-            <div class="gantt__row gantt__weeks" aria-hidden="true"><span></span><span class="gantt__scale"><i>S1</i><i>S2</i><i>S3</i><i>S4</i><i>S5</i><i>S6</i><i>S7</i><i>S8</i></span></div>
-            <div class="gantt__row"><span class="gantt__label">Conversa</span><span class="gantt__track"><span class="gantt__bar" style="--from:0;--to:1;--d:0">S1</span></span></div>
-            <div class="gantt__row"><span class="gantt__label">Proposta</span><span class="gantt__track"><span class="gantt__bar" style="--from:.6;--to:2;--d:1">S1–S2</span></span></div>
-            <div class="gantt__row"><span class="gantt__label">Criação</span><span class="gantt__track"><span class="gantt__bar gantt__bar--hi" style="--from:2;--to:7;--d:2">S3–S7 · versões partilhadas contigo</span></span></div>
-            <div class="gantt__row"><span class="gantt__label">Lançamento</span><span class="gantt__track"><span class="gantt__bar" style="--from:7;--to:8;--d:3">S8</span></span></div>
+
+          <div class="po__bottom">
+            <ul class="po__stats">
+                <li><b>4 em 10</b><span>portugueses compram online todas as semanas</span></li>
+                <li><b>84%</b><span>pesquisaram online um negócio local nos últimos 3 meses</span></li>
+                <li><b>88%</b><span>das folhas de cálculo das empresas têm erros</span></li>
+              </ul>
+          <div class="gantt" style="--n:6">
+            <div class="gantt__row gantt__weeks" aria-hidden="true"><span></span><span class="gantt__scale"><i>S1</i><i>S2</i><i>S3</i><i>S4</i><i>S5</i><i>S6</i></span></div>
+            <div class="gantt__row"><span class="gantt__label">Conversa</span><span class="gantt__track"><span class="gantt__bar" style="--from:0;--to:1;--d:0">S1</span><span class="gantt__note" style="--at:1;--d:0">Conhecer o teu negócio e os objetivos</span></span></div>
+            <div class="gantt__row"><span class="gantt__label">Proposta</span><span class="gantt__track"><span class="gantt__bar" style="--from:.7;--to:1.6;--d:1">S1–S2</span><span class="gantt__note" style="--at:1.6;--d:1">Âmbito, prazos e orçamento fechados</span></span></div>
+            <div class="gantt__row"><span class="gantt__label">Criação</span><span class="gantt__track"><span class="gantt__bar gantt__bar--hi" style="--from:1.6;--to:5;--d:2">Design e desenvolvimento</span></span></div>
+            <div class="gantt__row"><span class="gantt__label">Lançamento</span><span class="gantt__track"><span class="gantt__note gantt__note--before" style="--at:5;--d:3">Testes, formação e tudo no ar</span><span class="gantt__bar" style="--from:5;--to:6;--d:3">S6</span></span></div>
           </div>
+          </div>
+          <p class="po__src mono">Fontes: Webloyalty, Consumo Online em Portugal 2026 (via Marketeer) · BrightLocal, Consumer Search Behavior 2026 · IBM</p>
         </div>
       </div>
 
@@ -208,16 +240,10 @@
             <a href="https://wa.me/351938788056" class="pc__wa" target="_blank" rel="noopener">WhatsApp: 938 788 056</a>
           </div>
           <form class="form" action="https://formspree.io/f/mbglnqow" method="POST">
-            <label>Nome<input type="text" name="nome" required autocomplete="name"></label>
+            <label class="form__wide">Nome<input type="text" name="nome" required autocomplete="name"></label>
             <label>Email<input type="email" name="email" required autocomplete="email"></label>
-            <fieldset class="form__topics">
-              <legend>O que procuras?</legend>
-              <div class="topics">
-                <label class="topic"><input type="radio" name="tipo" value="Website"><span>Website</span></label>
-                <label class="topic"><input type="radio" name="tipo" value="Website + plataforma de gestão" checked><span>Website + plataforma</span></label>
-                <label class="topic"><input type="radio" name="tipo" value="Pergunta"><span>Só uma pergunta</span></label>
-              </div>
-            </fieldset>
+            <label><span>Telemóvel <span class="form__opt">(opcional)</span></span><input type="tel" name="telemovel" autocomplete="tel" inputmode="tel"></label>
+            <input type="hidden" name="plano" value="">
             <label class="form__wide">Mensagem<textarea name="mensagem" rows="2" required></textarea></label>
             <input type="hidden" name="_subject" value="Novo contacto pelo portfolio">
             <input type="text" name="_gotcha" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -249,7 +275,7 @@
   <div class="demo__toast" role="status" aria-live="polite"></div>
 </dialog>
 
-<script src="js/main.js?v=32"></script>
+<script src="js/main.js?v=36"></script>
 <script src="js/demos.js?v=3"></script>
 </body>
 </html>

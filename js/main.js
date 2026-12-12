@@ -106,7 +106,7 @@
   const links = Array.from(document.querySelectorAll('[data-open]'));
   const closeBtn = document.querySelector('.sheet__close');
   const alias = { servicos: 'oferta', processo: 'oferta' };
-  const tones = { projetos: 'dark', contacto: 'dark', sobre: 'soft' };
+  const tones = { contacto: 'dark', sobre: 'soft' };
   let openId = null;
   let lastFocus = null;
 
@@ -142,10 +142,18 @@
   }
 
   function restartAnimations(panel) {
-    panel.querySelectorAll('.gantt__bar, .po__list li').forEach((el) => {
+    panel.querySelectorAll('.gantt__bar, .po__stats li, .po__checks li, .po__for li').forEach((el) => {
       el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     });
   }
+
+  // Botões da Oferta: guardam o plano escolhido no formulário (campo escondido)
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tipo]');
+    if (!t) return;
+    const plano = document.querySelector('input[name="plano"]');
+    if (plano) plano.value = t.dataset.tipo;
+  });
 
   function fromHash() {
     const id = decodeURIComponent(location.hash.slice(1));
