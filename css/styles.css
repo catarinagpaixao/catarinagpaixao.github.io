@@ -828,3 +828,6 @@ html.demo-open, html.demo-open body { overflow: hidden; }
 .lines.geo.geo--dots { inset: 0; height: 100%; opacity: 1; }
 .lines.geo.geo--dots g { animation: none; }
 .is-open .lines.geo.geo--dots { opacity: 0; }
+
+/* Letra: Open Sans e variações (no site e na admin) */
+:root { --font: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; --disp: 'Open Sans', 'Helvetica Neue', Arial, sans-serif; --mono: 'Open Sans', system-ui, sans-serif; }
