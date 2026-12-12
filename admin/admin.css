@@ -1,24 +1,24 @@
 :root {
   --white: #FFFFFF;
-  --black: #0E0E0E;
-  --blush: #F4EFE8;
-  --rose: #CBBBA8;
-  --gold: #C9A45C;
-  --gold-deep: #A8833C;
-  --line: #E8E1D8;
-  --text-2: #565253;
+  --black: #3A2E25;
+  --blush: #EFEADF;
+  --rose: #D6C9AE;
+  --gold: #B8924A;
+  --gold-deep: #8C6A2F;
+  --line: #E4DED3;
+  --text-2: #6B5F55;
   --ok: #3F7D4E;
   --warn: #B8862B;
   --bad: #B4452F;
-  --font: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --disp: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --disp: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Space Grotesk', system-ui, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0; font-family: var(--font); font-size: 15px; line-height: 1.5;
-  color: var(--black); background: #FBF9F6; -webkit-font-smoothing: antialiased;
+  color: var(--black); background: #F2F1EC; -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 28px; font-weight: 400; letter-spacing: -.01em; }
@@ -106,7 +106,7 @@ body.locked .tabs, body.locked .timer, body.locked .sync, body.locked .sync-bann
   border: 1px solid var(--black); background: var(--black); color: #fff; cursor: pointer;
   font-size: 14px; text-decoration: none; white-space: nowrap;
 }
-.btn:hover { background: #2a2a2a; }
+.btn:hover { background: #4A3C30; }
 .btn--gold { background: var(--gold); border-color: var(--gold); color: var(--black); }
 .btn--gold:hover { background: var(--gold-deep); border-color: var(--gold-deep); color: #fff; }
 .btn--ghost { background: transparent; color: var(--black); border-color: var(--rose); }
@@ -161,7 +161,7 @@ td.w-xs { width: 44px; text-align: center; }
 
 /* barra horas reais vs orçadas */
 .bar { position: relative; height: 8px; background: #EFEAE3; border-radius: 99px; overflow: hidden; min-width: 80px; }
-.bar__band { position: absolute; top: 0; bottom: 0; background: rgba(201,164,92,.28); }
+.bar__band { position: absolute; top: 0; bottom: 0; background: rgba(184,146,74,.28); }
 .bar__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--ok); }
 .bar__fill.warn { background: var(--warn); }
 .bar__fill.bad { background: var(--bad); }
@@ -288,10 +288,10 @@ p.ce:empty, h1.ce:empty, h2.ce:empty { min-height: 1.3em; background: #F7F1E6; }
    Estilo e letras do site (cores mantêm-se as da admin):
    Archivo (títulos), Hanken Grotesk (texto), JetBrains Mono (etiquetas)
    ========================================================= */
-h1 { font-family: var(--disp); font-stretch: 120%; font-weight: 800; letter-spacing: -0.035em; font-size: 30px; line-height: 1.05; }
-h2 { font-family: var(--disp); font-stretch: 112%; font-weight: 700; letter-spacing: -0.02em; font-size: 19px; }
+h1 { font-family: var(--disp); font-weight: 600; letter-spacing: -0.035em; font-size: 30px; line-height: 1.05; }
+h2 { font-family: var(--disp); font-weight: 700; letter-spacing: -0.02em; font-size: 19px; }
 h3 { font-weight: 600; }
-.top__logo { font-family: var(--disp); font-stretch: 120%; font-weight: 800; letter-spacing: -0.03em; font-size: 19px; }
+.top__logo { font-family: var(--disp); font-weight: 600; letter-spacing: -0.03em; font-size: 19px; }
 .timer__clock { font-family: var(--mono); font-weight: 500; letter-spacing: -0.01em; }
 .kpi__label, th, .legend, .tag, .doc__label, .prop__sec h2, .rt th, .doc table th, .prop__tabela th {
   font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase;
@@ -299,11 +299,20 @@ h3 { font-weight: 600; }
 .kpi__label, th { font-size: 11px; }
 .tag { font-size: 10.5px; font-weight: 500; }
 .legend { font-size: 10.5px; }
-.kpi__value { font-family: var(--disp); font-stretch: 120%; font-weight: 800; letter-spacing: -0.035em; font-size: 30px; }
+.kpi__value { font-family: var(--disp); font-weight: 600; letter-spacing: -0.035em; font-size: 30px; }
 .card { border-radius: 18px; }
 .btn { font-weight: 600; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,164,92,.18); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(184,146,74,.18); }
 .empty h2 { font-size: 24px; }
-.prop__titulo, .doc__title h1 { font-family: var(--disp); font-stretch: 120%; font-weight: 800; letter-spacing: -0.03em; }
+.prop__titulo, .doc__title h1 { font-family: var(--disp); font-weight: 600; letter-spacing: -0.03em; }
 .doc__title h1 { letter-spacing: .02em; }
-.doc__brand strong { font-family: var(--disp); font-stretch: 120%; font-weight: 800; letter-spacing: -0.02em; }
+.doc__brand strong { font-family: var(--disp); font-weight: 600; letter-spacing: -0.02em; }
+
+
+/* Identidade "Geometria" (igual ao site) */
+.top__logo { display: inline-flex; align-items: center; gap: 10px; color: #F2F1EC; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
+.top__mark { width: 26px; height: 26px; flex: none; }
+.kpi__label, th, .legend, .tag, .doc__label, .prop__sec h2, .rt th, .doc table th, .prop__tabela th { letter-spacing: .1em; font-weight: 500; }
+h1, .kpi__value { letter-spacing: -0.03em; }
+/* castanho mais escuro, igual ao site */
+.top { background: #211912; }
