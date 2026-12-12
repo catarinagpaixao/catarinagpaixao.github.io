@@ -836,3 +836,13 @@ html.demo-open, html.demo-open body { overflow: hidden; }
 .po .po__card h3, .pc__mail, .pf__qs button { font-weight: 700; }
 .pf__a p { font-weight: 600; }
 .po__stats b { white-space: nowrap; letter-spacing: -0.04em; }
+/* Sobre no telemóvel: tudo centrado */
+@container (max-width: 700px) {
+  .ps { align-items: center; justify-content: center; text-align: center; }
+  .ps__portrait { align-self: center; }
+  .ps__text { align-items: center; }
+}
+@container (max-width: 700px) {
+  .sheet .ps { height: 100%; min-height: 100%; flex-direction: column; justify-content: center; align-items: center; padding-top: clamp(40px, 7cqh, 64px); }
+}
+@container (max-width: 700px) { .sheet .ps > * { flex: none; } }
