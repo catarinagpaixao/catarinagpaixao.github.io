@@ -10,9 +10,9 @@
   --ok: #3F7D4E;
   --warn: #B8862B;
   --bad: #B4452F;
-  --font: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --disp: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'Space Grotesk', system-ui, sans-serif;
+  --font: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --disp: 'Open Sans', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Open Sans', system-ui, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -326,4 +326,4 @@ h1, .kpi__value { letter-spacing: -0.03em; }
 .doc__brand strong { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
 .doc__title h1 { font-weight: 700; letter-spacing: .08em; }
 /* letras grandes mais grossas, como no site */
-h1, .kpi__value, .prop__titulo, .doc__title h1 { font-weight: 800; }
+h1, h2, .top__logo, .kpi__value, .prop__titulo, .doc__title h1, .doc__brand strong { font-weight: 800; }

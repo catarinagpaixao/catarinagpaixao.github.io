@@ -239,11 +239,11 @@ html.demo-open { overflow: hidden; }
   background: linear-gradient(#1C5DB4 0 38%, #E9E3EC 38% 100%);
 }
 .t-pv__nav { align-self: stretch; margin-bottom: 44px; font-size: 10px; color: #fff; }
-.t-pv__kicker { font-family: Georgia, serif; font-style: italic; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #8A7A75; }
-.t-pv__title { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 44px; line-height: 1; color: #B9644B; word-break: break-word; }
-.t-pv__tagline { font-family: Georgia, serif; font-size: 13px; letter-spacing: .25em; color: #2B2321; }
+.t-pv__kicker { font-style: italic; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #8A7A75; }
+.t-pv__title { font-weight: 400; font-size: 44px; line-height: 1; color: #B9644B; word-break: break-word; }
+.t-pv__tagline { font-size: 13px; letter-spacing: .25em; color: #2B2321; }
 .t-pv__block { padding: 22px 22px 26px; background: #B9644B; color: #fff; }
-.t-pv__h { display: block; margin: 0 0 6px; font-family: Georgia, serif; font-style: italic; font-size: 18px; text-align: center; }
+.t-pv__h { display: block; margin: 0 0 6px; font-style: italic; font-size: 18px; text-align: center; }
 .t-pv__block p { margin: 0 0 16px; font-size: 13px; line-height: 1.55; }
 .t-pv__block p:last-child { margin-bottom: 0; }
 

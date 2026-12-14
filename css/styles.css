@@ -22,9 +22,9 @@
   --rose: #E9B29E;
   --dark: #3A2E25;
 
-  --font: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --disp: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'Space Grotesk', system-ui, sans-serif;
+  --font: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --disp: 'Open Sans', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Open Sans', system-ui, sans-serif;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
   --ease-panel: cubic-bezier(.7, 0, .2, 1);
   --gutter: clamp(16px, 3vw, 32px);
@@ -831,10 +831,10 @@ html.demo-open, html.demo-open body { overflow: hidden; }
 
 /* Letra: Open Sans e variações (no site e na admin) */
 :root { --font: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; --disp: 'Open Sans', 'Helvetica Neue', Arial, sans-serif; --mono: 'Open Sans', system-ui, sans-serif; }
-/* letras grandes mais grossas: Open Sans ExtraBold (800) */
-.idx a, .idx__word, .panel__title, .panel__title--xl, .pp__name, .po__stats b, .pf__a p { font-weight: 800; }
-.po .po__card h3, .pc__mail, .pf__qs button { font-weight: 700; }
-.pf__a p { font-weight: 600; }
+/* títulos e letras de destaque: Open Sans ExtraBold (800), como o índice */
+.idx a, .idx__word, .panel__title, .panel__title--xl, .pp__name, .po__stats b,
+.logo, .now__name, .po h3, .po .po__card h3, .gantt__label, .pf__qs button, .pf__a p,
+.pc__mail, .po__alt-text b, .po__for b { font-weight: 800; }
 .po__stats b { white-space: nowrap; letter-spacing: -0.04em; }
 /* Sobre no telemóvel: tudo centrado */
 @container (max-width: 700px) {
