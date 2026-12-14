@@ -835,6 +835,8 @@ html.demo-open, html.demo-open body { overflow: hidden; }
 .idx a, .idx__word, .panel__title, .panel__title--xl, .pp__name, .po__stats b,
 .logo, .now__name, .po h3, .po .po__card h3, .gantt__label, .pf__qs button, .pf__a p,
 .pc__mail, .po__alt-text b, .po__for b { font-weight: 800; }
+/* índice em maiúsculas */
+.idx__word { text-transform: uppercase; letter-spacing: -0.01em; }
 .po__stats b { white-space: nowrap; letter-spacing: -0.04em; }
 /* Sobre no telemóvel: tudo centrado */
 @container (max-width: 700px) {
