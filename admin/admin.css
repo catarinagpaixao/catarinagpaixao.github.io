@@ -207,6 +207,10 @@ td.w-xs { width: 44px; text-align: center; }
 .doc__totals td { border: 0; padding: 4px 6px; }
 .doc__totals tr:last-child td { border-top: 1px solid var(--black); font-weight: 600; font-size: 14px; padding-top: 8px; }
 .doc__cond { margin-top: 28px; }
+.doc__nota53 { font-style: italic; font-size: 12px; color: var(--text-2); margin-top: 10px; }
+.doc__totals + .doc__nota53 { text-align: right; }
+label.field--check { display: flex; align-items: center; gap: 8px; }
+label.field--check > span { margin: 0; }
 .doc__sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 56px; }
 .doc__sign div { border-top: 1px solid var(--black); padding-top: 6px; font-size: 11.5px; }
 
@@ -327,3 +331,8 @@ h1, .kpi__value { letter-spacing: -0.03em; }
 .doc__title h1 { font-weight: 700; letter-spacing: .08em; }
 /* letras grandes mais grossas, como no site */
 h1, h2, .top__logo, .kpi__value, .prop__titulo, .doc__title h1, .doc__brand strong { font-weight: 800; }
+
+.manual { margin-top: 14px; }
+.manual > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.manual > summary::-webkit-details-marker { display: none; }
+.manual[open] > summary { margin-bottom: 12px; }

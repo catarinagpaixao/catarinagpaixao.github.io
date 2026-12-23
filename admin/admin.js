@@ -263,7 +263,11 @@
     return r;
   }
   // IVA vazio (NA) ou 0: o preço é final e não se fala em IVA
-  const temIva = (v) => !!(v && +v.iva);
+  const temIva = (v) => !!(v && +v.iva && !v.isento53);
+  const taxaIva = (v) => (temIva(v) ? +v.iva : 0);
+  const NOTA53 = 'Orçamento isento de IVA ao abrigo do artigo 53.º do Código do IVA.';
+  const nota53 = (v) => (v && v.isento53 ? `<p class="doc__nota53">${NOTA53}</p>` : '');
+  const caixa53 = (path) => `<label class="field full field--check">${inp(path, 'bool')}<span>Isento de IVA (artigo 53.º), mostra a nota no orçamento e na proposta</span></label>`;
   const sIva = (v, txt = ' (s/ IVA)') => (temIva(v) ? txt : '');
   const preco = (p) => {
     if (p.precoFinal != null && p.precoFinal !== '') return { min: +p.precoFinal, max: +p.precoFinal, mid: +p.precoFinal, fechado: true };
@@ -627,6 +631,7 @@
             ${field('Valor/hora deste projeto', inp(`${P}.valores.valorHora`, 'num'))}
             ${field('Adjudicação (%)', inp(`${P}.valores.adjudicacao`, 'pct'))}
             ${field('IVA (%)', inp(`${P}.valores.iva`, 'pctnull', 'placeholder="NA"'))}
+            ${caixa53(`${P}.valores.isento53`)}
             ${p.opcaoId ? field('Data de adjudicação', inp(`${P}.adjudicadoEm`, 'date')) : ''}
           </div>
           ${p.opcaoId ? (() => {
@@ -657,6 +662,9 @@
 
       <div class="card" style="margin-top:16px"><h2>Registos de tempo</h2>
         ${regs.length ? registosTabela(regs, false) : '<p class="muted">Ainda sem tempo registado neste projeto.</p>'}
+        <details class="manual"${regs.length ? '' : ' open'}><summary class="btn btn--ghost btn--sm">+ Adicionar tempo à mão</summary>
+          ${formRegisto(p)}
+        </details>
       </div>`;
   }
 
@@ -701,7 +709,7 @@
   }
 
   function docHtml(p, o, on = false) {
-    const s = S.settings; const c = calc(o, p.valores); const iva = +p.valores.iva || 0;
+    const s = S.settings; const c = calc(o, p.valores); const iva = taxaIva(p.valores);
     const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
     const fechado = p.precoFinal != null && p.precoFinal !== '' && p.opcaoId === o.id;
     const min = fechado ? +p.precoFinal : c.vMin, max = fechado ? +p.precoFinal : c.vMax;
@@ -723,6 +731,7 @@
         ${iva ? `<tr><td>IVA (${round(iva * 100)}%)</td><td class="right num">${rng(min * iva, max * iva, eur)}</td></tr>` : ''}
         <tr><td>Total</td><td class="right num">${rng(min * (1 + iva), max * (1 + iva), eur)}</td></tr>
       </tbody></table>
+      ${nota53(p.valores)}
       <div class="doc__cond"><div class="doc__label">CONDIÇÕES</div>${ed1(on, `${O}.condicoes`, 'p', '', condPadrao)}</div>
       <div class="doc__sign">
         <div>Aceito o presente orçamento - ${esc(p.cliente.nome)}<br>Data e assinatura</div>
@@ -733,7 +742,7 @@
   // painel lateral: horas e preço de uma opção, editáveis
   function painelHoras(p, o, comSeletor) {
     const P = `projetos.${S.projetos.indexOf(p)}`, O = `${P}.opcoes.${p.opcoes.indexOf(o)}`;
-    const c = calc(o, p.valores); const iva = +p.valores.iva || 0;
+    const c = calc(o, p.valores); const iva = taxaIva(p.valores);
     let mod = null;
     const linhas = o.etapas.map((e, k) => {
       const cab = e.modulo !== mod ? `<tr class="mod-row"><td colspan="4">${esc((mod = e.modulo) || 'Outras etapas')}</td></tr>` : '';
@@ -806,7 +815,8 @@
         return [`${letra(i)} - ${ed1(on, `pacotes.${i}.nome`)}`, ed1(on, `pacotes.${i}.resumo`), ed1(on, `pacotes.${i}.prazo`), rng(c.vMin, c.vMax, eur)];
       });
     return `<table class="prop__tabela"><thead><tr><th style="width:24%">OPÇÃO</th><th>O QUE INCLUI</th><th style="width:15%">PRAZO</th><th class="right" style="width:20%">INVESTIMENTO${(p ? temIva(p.valores) : temIva(S.settings)) ? ' (SEM IVA)' : ''}</th></tr></thead>
-      <tbody>${linhas.map((l) => `<tr><td><strong style="font-weight:500">${l[0]}</strong></td><td>${l[1]}</td><td>${l[2]}</td><td class="right num">${l[3]}</td></tr>`).join('')}</tbody></table>`;
+      <tbody>${linhas.map((l) => `<tr><td><strong style="font-weight:500">${l[0]}</strong></td><td>${l[1]}</td><td>${l[2]}</td><td class="right num">${l[3]}</td></tr>`).join('')}</tbody></table>
+      ${nota53(p ? p.valores : S.settings)}`;
   }
 
   function propostaDoc(p, on) {
@@ -884,6 +894,19 @@
       }).join('')).join('')}</tbody></table></div>`;
   }
 
+  // formulário de tempo à mão: com lista escolhe-se o projeto, sem lista fica fixo no projeto dado
+  function formRegisto(projSel, lista) {
+    return `<form class="form" data-form="registo">
+      ${lista ? field('Projeto', `<select name="projetoId" data-act-change="manual-proj">${lista.map((p) => `<option value="${p.id}" ${p === projSel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`) : `<input type="hidden" name="projetoId" value="${projSel.id}">`}
+      ${field('Etapa', `<select name="etapa">${projEtapas(projSel).map((e) => `<option value="${esc(e.key)}">${esc(e.nome)}</option>`).join('')}<option value="outro">Outro</option></select>`)}
+      ${field('Dia', `<input type="date" name="dia" value="${iso(Date.now())}" required>`)}
+      ${field('Hora de início', `<input type="time" name="hora" value="09:00" required>`)}
+      ${field('Duração (h:mm ou horas)', '<input name="duracao" placeholder="1:30" required>')}
+      ${field('Nota', '<input name="nota" placeholder="Opcional">')}
+      <div class="full"><button class="btn">Adicionar</button></div>
+    </form>`;
+  }
+
   function tempo() {
     const desde = { semana: weekStart(), mes: monthStart(), tudo: 0 }[ui.tempoPeriodo];
     const regs = S.registos.filter((r) => r.inicio >= desde && (!ui.tempoProj || r.projetoId === ui.tempoProj)).sort((a, b) => b.inicio - a.inicio);
@@ -896,15 +919,7 @@
       <div class="head"><div><h1>Tempo</h1></div></div>
       <div class="grid grid--2">
         <div class="card"><h2>Adicionar tempo à mão</h2>
-          ${lista.length ? `<form class="form" data-form="registo">
-            ${field('Projeto', `<select name="projetoId" data-act-change="manual-proj">${lista.map((p) => `<option value="${p.id}" ${p === projSel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`)}
-            ${field('Etapa', `<select name="etapa">${projEtapas(projSel).map((e) => `<option value="${esc(e.key)}">${esc(e.nome)}</option>`).join('')}<option value="outro">Outro</option></select>`)}
-            ${field('Dia', `<input type="date" name="dia" value="${iso(Date.now())}" required>`)}
-            ${field('Hora de início', `<input type="time" name="hora" value="09:00" required>`)}
-            ${field('Duração (h:mm ou horas)', '<input name="duracao" placeholder="1:30" required>')}
-            ${field('Nota', '<input name="nota" placeholder="Opcional">')}
-            <div class="full"><button class="btn">Adicionar</button></div>
-          </form>` : '<p class="muted">Cria primeiro um projeto.</p>'}
+          ${lista.length ? formRegisto(projSel, lista) : '<p class="muted">Cria primeiro um projeto.</p>'}
         </div>
         <div class="card"><h2>Resumo</h2>
           <div class="kpi__value">${fh(total)}</div>
@@ -932,6 +947,7 @@
           ${field('Valor/hora do serviço pontual (€)', inp('settings.valorHoraPontual', 'num'))}
           ${field('Pagamento na adjudicação (%)', inp('settings.adjudicacao', 'pct'))}
           ${field('IVA (%)', inp('settings.iva', 'pctnull', 'placeholder="NA"'))}
+          ${caixa53('settings.isento53')}
           ${field('Validade do orçamento (dias)', inp('settings.validade', 'num'))}
         </div>
       </div>
@@ -1026,7 +1042,7 @@
       id: uid(), nome: 'Novo projeto', cliente: { nome: '', morada: '', nif: '', contacto: '' },
       estado: 'potencial', historico: [{ estado: 'potencial', data: Date.now() }], proximo: { texto: '', data: '' }, criado: Date.now(), opcoes: [], opcaoId: null, precoFinal: null,
       pagamentos: { adjudicacao: false, final: false }, notas: '',
-      valores: { valorHora: s.valorHora, valorHoraPontual: s.valorHoraPontual, adjudicacao: s.adjudicacao, iva: s.iva },
+      valores: { valorHora: s.valorHora, valorHoraPontual: s.valorHoraPontual, adjudicacao: s.adjudicacao, iva: s.iva, isento53: !!s.isento53 },
     };
     S.projetos.unshift(p); save(); location.hash = `#projeto/${p.id}`;
   }
