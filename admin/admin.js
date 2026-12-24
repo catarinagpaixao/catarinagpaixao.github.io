@@ -762,6 +762,21 @@
       </tbody></table></div>`;
   }
 
+  // datas que aparecem na proposta e nos orçamentos (mudam quando se envia uma versão nova)
+  function cardDatas(p) {
+    const P = `projetos.${S.projetos.indexOf(p)}`; const hoje = iso(Date.now());
+    const numerados = p.opcoes.map((o, k) => [o, k]).filter(([o]) => o.numero);
+    const desatual = (p.proposta && p.proposta.data !== hoje) || numerados.some(([o]) => o.data !== hoje);
+    return `<div class="card side__card" style="margin-bottom:12px"><h3>Datas</h3>
+      <div class="form" style="margin-top:10px">
+        ${p.proposta ? field('Proposta', inp(`${P}.proposta.data`, 'date'), 'full') : ''}
+        ${numerados.map(([o, k]) => field(`Orçamento ${esc(o.numero)}`, inp(`${P}.opcoes.${k}.data`, 'date'), 'full')).join('')}
+      </div>
+      ${!p.proposta && !numerados.length ? '<p class="small muted" style="margin-top:8px">O orçamento mostra a data de hoje até lhe atribuíres um número.</p>' : ''}
+      ${desatual ? `<button class="btn btn--ghost btn--sm" style="margin-top:10px" data-act="datas-hoje" data-p="${p.id}">Pôr tudo com a data de hoje</button>` : ''}
+    </div>`;
+  }
+
   const barraTexto = () => `<div class="card side__card"><h3>Texto</h3>
     <div class="fmt" style="margin-top:10px">
       <button data-cmd="bold" title="Negrito"><strong>B</strong></button>
@@ -788,7 +803,7 @@
         <div class="row">${o.numero ? '' : `<button class="btn btn--ghost" data-act="numerar" data-p="${p.id}" data-o="${o.id}">Atribuir n.º ${proxNumero()}</button>`}
         <a class="btn btn--ghost" href="#proposta/${p.id}">Proposta comercial</a>
         <button class="btn" data-act="imprimir" data-p="${p.id}" data-o="${o.id}">Imprimir ou guardar PDF</button></div></div>
-      <div class="editor"><div class="paper">${docHtml(p, o, true)}</div><aside class="side">${painelHoras(p, o, false)}</aside></div>`;
+      <div class="editor"><div class="paper">${docHtml(p, o, true)}</div><aside class="side">${cardDatas(p)}${painelHoras(p, o, false)}</aside></div>`;
   }
 
   /* ----- proposta comercial ----- */
@@ -852,7 +867,7 @@
         <div class="row">${o ? `<a class="btn btn--ghost" href="#orcamento/${p.id}/${o.id}">Orçamento</a>` : ''}
         <button class="btn" data-act="imprimir-proposta" data-p="${p.id}">Imprimir ou guardar PDF</button></div></div>
       <div class="editor"><div class="paper">${propostaDoc(p, true)}</div>
-        <aside class="side">${barraTexto()}<div class="card" style="margin-top:12px"><h3>Versões</h3>${versoesHtml(p)}</div>${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
+        <aside class="side">${cardDatas(p)}${barraTexto()}<div class="card" style="margin-top:12px"><h3>Versões</h3>${versoesHtml(p)}</div>${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
   }
 
   function versaoView({ a, b }) {
@@ -1151,6 +1166,12 @@
       (p.versoes ||= []).push({ data: Date.now(), conteudo: conteudoProposta(p) });
       if (OPORTUNIDADES.includes(p.estado)) setEstado(p, 'proposta');
       save(); render(); toast(`Versão v${p.versoes.length} guardada`);
+    },
+    'datas-hoje': (d) => {
+      const p = projeto(d.p); const hoje = iso(Date.now());
+      if (p.proposta) p.proposta.data = hoje;
+      p.opcoes.forEach((o) => { if (o.numero) o.data = hoje; });
+      save(); render(); toast('Datas atualizadas para hoje');
     },
     'repor-versao': (d) => {
       const p = projeto(d.p); const v = p.versoes[+d.i];
