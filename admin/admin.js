@@ -375,9 +375,9 @@
     return `${vs.length ? `<table><tbody>${vs.map((v, k) => `<tr>
         <td><strong style="font-weight:500">v${k + 1}</strong></td>
         <td class="small muted">Enviada a ${dLong(v.data)}</td>
-        <td class="right"><a class="btn btn--ghost btn--sm" href="#versao/${p.id}/${k + 1}">Ver</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ainda não marcaste a proposta como enviada.</p>'}
+        <td class="right"><a class="btn btn--ghost btn--sm" href="#versao/${p.id}/${k + 1}">Ver</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ainda não marcaste a proposta e o orçamento como enviados.</p>'}
       ${alt ? `<p class="small txt-warn" style="margin-top:10px">Há alterações desde a v${vs.length} que o cliente ainda não recebeu.</p>` : ''}
-      <div class="row" style="margin-top:12px">${!vs.length ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar como enviada (v1)</button>`
+      <div class="row" style="margin-top:12px">${!vs.length ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar como enviados (v1)</button>`
         : alt ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar nova versão como enviada (v${vs.length + 1})</button>` : ''}</div>`;
   }
 
@@ -647,7 +647,7 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top:16px"><h2>Versões da proposta</h2>${versoesHtml(p)}</div>
+      <div class="card" style="margin-top:16px"><h2>Versões da proposta e do orçamento</h2>${versoesHtml(p)}</div>
 
       <div class="card" style="margin-top:16px"><h2>Orçamento assinado</h2>
         ${(p.documentos || []).length ? `<table><tbody>${p.documentos.map((doc, k) => `<tr>
@@ -803,7 +803,7 @@
         <div class="row">${o.numero ? '' : `<button class="btn btn--ghost" data-act="numerar" data-p="${p.id}" data-o="${o.id}">Atribuir n.º ${proxNumero()}</button>`}
         <a class="btn btn--ghost" href="#proposta/${p.id}">Proposta comercial</a>
         <button class="btn" data-act="imprimir" data-p="${p.id}" data-o="${o.id}">Imprimir ou guardar PDF</button></div></div>
-      <div class="editor"><div class="paper">${docHtml(p, o, true)}</div><aside class="side">${cardDatas(p)}${painelHoras(p, o, false)}</aside></div>`;
+      <div class="editor"><div class="paper">${docHtml(p, o, true)}</div><aside class="side">${cardDatas(p)}<div class="card side__card" style="margin-bottom:12px"><h3>Versões</h3><p class="small muted" style="margin-top:4px">Cada versão guarda a proposta e o orçamento juntos.</p>${versoesHtml(p)}</div>${painelHoras(p, o, false)}</aside></div>`;
   }
 
   /* ----- proposta comercial ----- */
@@ -867,7 +867,7 @@
         <div class="row">${o ? `<a class="btn btn--ghost" href="#orcamento/${p.id}/${o.id}">Orçamento</a>` : ''}
         <button class="btn" data-act="imprimir-proposta" data-p="${p.id}">Imprimir ou guardar PDF</button></div></div>
       <div class="editor"><div class="paper">${propostaDoc(p, true)}</div>
-        <aside class="side">${cardDatas(p)}${barraTexto()}<div class="card" style="margin-top:12px"><h3>Versões</h3>${versoesHtml(p)}</div>${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
+        <aside class="side">${cardDatas(p)}${barraTexto()}<div class="card" style="margin-top:12px"><h3>Versões</h3><p class="small muted" style="margin-top:4px">Cada versão guarda a proposta e o orçamento juntos.</p>${versoesHtml(p)}</div>${o ? painelHoras(p, o, p.opcoes.length > 1) : ''}</aside></div>`;
   }
 
   function versaoView({ a, b }) {
@@ -875,7 +875,7 @@
     if (!v) return '<p>Versão não encontrada. <a href="#projetos">Voltar</a></p>';
     return comVersao(p, v, (pv) => `
       <a href="#projeto/${p.id}" class="back">← ${esc(p.nome)}</a>
-      <div class="head"><div><h1>Proposta · v${k + 1}</h1><p>Enviada a ${dLong(v.data)}. Só de leitura.</p></div>
+      <div class="head"><div><h1>Proposta e orçamento · v${k + 1}</h1><p>Enviada a ${dLong(v.data)}. Só de leitura.</p></div>
         <div class="row">${k < p.versoes.length - 1 || temAlteracoes(p) ? `<button class="btn btn--ghost" data-act="repor-versao" data-p="${p.id}" data-i="${k}">Repor esta versão</button>` : ''}</div></div>
       ${pv.proposta ? `<div class="paper">${propostaDoc(pv, false)}</div>` : ''}
       ${pv.opcoes.map((o) => `<div class="paper" style="margin-top:24px">${docHtml(pv, o, false)}</div>`).join('')}`);
