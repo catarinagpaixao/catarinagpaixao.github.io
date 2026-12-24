@@ -374,7 +374,7 @@
     const alt = temAlteracoes(p);
     return `${vs.length ? `<table><tbody>${vs.map((v, k) => `<tr>
         <td><strong style="font-weight:500">v${k + 1}</strong></td>
-        <td class="small muted">Enviada a ${dLong(v.data)}</td>
+        <td class="small muted"><label class="row" style="gap:6px;flex-wrap:nowrap">Enviada a <input type="date" ${attrs(`projetos.${S.projetos.indexOf(p)}.versoes.${k}.data`, 'dataEnvio')} value="${iso(v.data)}" aria-label="Data de envio da v${k + 1}" style="width:auto"></label></td>
         <td class="right"><a class="btn btn--ghost btn--sm" href="#versao/${p.id}/${k + 1}">Ver</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ainda não marcaste a proposta e o orçamento como enviados.</p>'}
       ${alt ? `<p class="small txt-warn" style="margin-top:10px">Há alterações desde a v${vs.length} que o cliente ainda não recebeu.</p>` : ''}
       <div class="row" style="margin-top:12px">${!vs.length ? `<button class="btn btn--ghost btn--sm" data-act="marcar-enviada" data-p="${p.id}">Marcar como enviados (v1)</button>`
@@ -1310,6 +1310,7 @@
       else if (t === 'numnull') v = el.value === '' ? null : parseFloat(el.value) || 0;
       else if (t === 'pct') v = (parseFloat(el.value) || 0) / 100;
       else if (t === 'pctnull') v = el.value === '' ? null : (parseFloat(el.value) || 0) / 100;
+      else if (t === 'dataEnvio') { if (!el.value) { rerender(); return; } v = new Date(`${el.value}T12:00`).getTime(); } // guarda como as outras datas de envio
       else v = el.value;
       const m = el.dataset.set.match(/^projetos\.(\d+)\.(estado|pagamentos\.(adjudicacao|final)|proximo\.(texto|data))$/);
       if (m) {
